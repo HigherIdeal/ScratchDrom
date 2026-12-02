@@ -2,8 +2,6 @@
 
 WaveDrom 타이밍 다이어그램을 블록 단위로 편집하는 브라우저 기반 캔버스입니다. 별도 빌드 과정 없이 정적 파일만으로 실행되며, 최종 SVG는 공식 WaveDrom 3.5.0 엔진이 생성합니다.
 
-라이브 앱: <https://wave-canvas-studio.higherideal.chatgpt.site>
-
 ## 주요 기능
 
 - High, Low, P-Clock, N-Clock, Data, Unknown, High-Z, Gap, Rise, Fall 블록
