@@ -1,6 +1,6 @@
 {
   "name": "scratchdrom",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Visual WaveDrom timing diagram editor",
   "main": "electron/main.cjs",
   "private": true,
@@ -8,7 +8,7 @@
     "start": "electron .",
     "vendor": "node scripts/copy-vendor.mjs",
     "test": "node test.mjs",
-    "dist:win": "npm run vendor && electron-builder --win nsis"
+    "dist:win": "npm run vendor && electron-builder --win nsis --publish never"
   },
   "dependencies": {
     "wavedrom": "3.5.0"

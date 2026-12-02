@@ -47,7 +47,7 @@ npm run dist:win
 생성 결과:
 
 ```text
-release\ScratchDrom-Setup-1.0.0.exe
+release\ScratchDrom-Setup-1.0.1.exe
 ```
 
 ## GitHub Actions에서 설치파일 만들기
@@ -59,8 +59,8 @@ release\ScratchDrom-Setup-1.0.0.exe
 태그를 푸시하면 설치파일이 해당 GitHub Release에도 자동 첨부됩니다.
 
 ```powershell
-git tag v1.0.0
-git push origin v1.0.0
+git tag v1.0.1
+git push origin v1.0.1
 ```
 
 ## 기존 소스 업데이트
