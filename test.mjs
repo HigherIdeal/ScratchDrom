@@ -2,9 +2,10 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 
 class Element {
-  constructor(){this.style={setProperty(){}};this.classList={add(){},remove(){},toggle(){}};this.children=[];this.dataset={};this.innerHTML=''}
+  constructor(){this.style={setProperty(){}};this.classList={add(){},remove(){},toggle(){},contains(){return false}};this.children=[];this.dataset={};this.innerHTML=''}
   append(child){this.children.push(child)}
   querySelector(selector){return selector==='svg'?null:new Element()}
+  querySelectorAll(selector){return selector==='.resize'?[new Element(),new Element()]:[]}
 }
 
 const elements=new Map();
@@ -31,6 +32,11 @@ assert.deepEqual(rendered.source.signal[1].data,['A','B','C']);
 assert.equal(window.WaveCanvas.cycles(),12);
 assert.equal(window.WaveCanvas.resizeDuration(2,136),4);
 assert.equal(window.WaveCanvas.resizeDuration(2,-999),1);
+assert.deepEqual(window.WaveCanvas.resizeBlock(4,3,-72,'left',72),[3,4]);
+assert.deepEqual(window.WaveCanvas.resizeBlock(4,3,999,'left',72),[6,1]);
+assert.deepEqual(window.WaveCanvas.resizeBlock(4,3,-999,'left',72),[0,7]);
+assert.equal(window.WaveCanvas.expandedCycleCount(10,8),10);
+assert.equal(window.WaveCanvas.expandedCycleCount(10,9),11);
 assert.match(elements.get('#timeline').innerHTML,/>12<\/span>$/);
 assert.equal(elements.get('#palette').children.length,10);
 assert.match(html,/id="undoBtn"/);
