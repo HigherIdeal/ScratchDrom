@@ -10,21 +10,24 @@ const initial=[
   {name:'data',blocks:[['unknown',0,1,''],['data',1,3,'A'],['data',4,3,'B'],['highz',7,2,''],['data',9,3,'C']]},
   {name:'enable',blocks:[['low',0,2,''],['high',2,7,''],['low',9,3,'']]}
 ];
-let signals=structuredClone(initial),selected='high',selectedBlock=null,zoom=1,dragged=null,json='',history=[JSON.stringify(signals)],historyIndex=0,diagramWindow=null,popoutTimer;
+let signals=structuredClone(initial),cycleCount=12,selected='high',selectedBlock=null,zoom=1,dragged=null,json='',history=[],historyIndex=0,diagramWindow=null,popoutTimer;
 const $=s=>document.querySelector(s),rows=$('#rows'),palette=$('#palette'),timeline=$('#timeline');
+history=[snapshot()];
 
 Object.entries(TYPES).forEach(([key,t])=>{const b=document.createElement('button');b.className='palette-item'+(key===selected?' active':'');b.draggable=true;b.dataset.type=key;b.style.setProperty('--block',t.color);b.innerHTML=`<b>${t.symbol}</b><span>${t.label}</span>`;b.onclick=()=>select(key);b.ondragstart=e=>e.dataTransfer.setData('type',key);palette.append(b)});
 function select(type){selected=type;document.querySelectorAll('.palette-item').forEach(x=>x.classList.toggle('active',x.dataset.type===type))}
-function cycles(){return Math.max(10,...signals.flatMap(s=>s.blocks.map(b=>b[1]+b[2])))}
+function cycles(){return Math.max(cycleCount,...signals.flatMap(s=>s.blocks.map(b=>b[1]+b[2])))}
 function resizeDuration(base,delta,step=72*zoom){return Math.max(1,Math.round(base+delta/step))}
 function placeBlock(blocks,block,start,duration=block[2]){start=Math.max(0,Math.round(start));duration=Math.max(1,Math.round(duration));const end=start+duration,next=[];for(const old of blocks){if(old===block)continue;const [type,oldStart,oldDuration,text]=old,oldEnd=oldStart+oldDuration;if(oldEnd<=start||oldStart>=end){next.push(old);continue}if(oldStart<start)next.push([type,oldStart,start-oldStart,text]);if(oldEnd>end)next.push([type,end,oldEnd-end,oldStart<start?'':text])}block[1]=start;block[2]=duration;next.push(block);next.sort((a,b)=>a[1]-b[1]);blocks.splice(0,blocks.length,...next);return block}
-function commit(){const state=JSON.stringify(signals);if(history[historyIndex]===state)return;history=history.slice(0,historyIndex+1);history.push(state);historyIndex++;historyButtons()}
+function snapshot(){return JSON.stringify({signals,cycleCount})}
+function commit(){cycleCount=cycles();const state=snapshot();if(history[historyIndex]===state)return;history=history.slice(0,historyIndex+1);history.push(state);historyIndex++;historyButtons()}
 function historyButtons(){$('#undoBtn').disabled=historyIndex===0;$('#redoBtn').disabled=historyIndex===history.length-1}
-function restore(index){historyIndex=index;signals=JSON.parse(history[index]);selectedBlock=null;render()}
+function restore(index){historyIndex=index;({signals,cycleCount}=JSON.parse(history[index]));selectedBlock=null;render()}
 function undo(){if(historyIndex>0)restore(historyIndex-1)}
 function redo(){if(historyIndex<history.length-1)restore(historyIndex+1)}
-function clearAll(){signals=[{name:'signal_1',blocks:[]}];selectedBlock=null;commit();render()}
-function restoreExample(){signals=structuredClone(initial);selectedBlock=null;commit();render()}
+function clearAll(){signals=[{name:'signal_1',blocks:[]}];cycleCount=10;selectedBlock=null;commit();render()}
+function restoreExample(){signals=structuredClone(initial);cycleCount=12;selectedBlock=null;commit();render()}
+function addCycle(){cycleCount=cycles()+1;commit();render()}
 function removeBlock(block){for(const signal of signals){const i=signal.blocks.indexOf(block);if(i>=0){signal.blocks.splice(i,1);selectedBlock=null;commit();render();return true}}return false}
 function cellSize(){return parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--cell'))||72}
 function cycleAt(track,e){return Math.max(0,Math.floor((e.clientX-track.getBoundingClientRect().left)/cellSize()))}
@@ -59,7 +62,7 @@ function svgText(){const svg=$('#diagram svg');if(!svg){showToast('내보낼 SVG
 function exportJson(){download('wave-canvas.json',new Blob([json],{type:'application/json'}))}
 function exportSvg(){const text=svgText();if(text)download('wave-canvas.svg',new Blob([text],{type:'image/svg+xml'}))}
 function exportPng(){const text=svgText(),svg=$('#diagram svg');if(!text||!svg)return;const rect=svg.getBoundingClientRect(),width=Math.ceil(rect.width||Number(svg.getAttribute('width'))||800),height=Math.ceil(rect.height||Number(svg.getAttribute('height'))||400),canvas=document.createElement('canvas'),ctx=canvas.getContext('2d'),image=new Image(),url=URL.createObjectURL(new Blob([text],{type:'image/svg+xml'}));canvas.width=width*2;canvas.height=height*2;image.onload=()=>{ctx.scale(2,2);ctx.fillStyle='#fff';ctx.fillRect(0,0,width,height);ctx.drawImage(image,0,0,width,height);URL.revokeObjectURL(url);canvas.toBlob(blob=>blob&&download('wave-canvas.png',blob),'image/png')};image.onerror=()=>{URL.revokeObjectURL(url);showToast('PNG 생성에 실패했습니다')};image.src=url}
-$('#addSignal').onclick=()=>{signals.push({name:`signal_${signals.length+1}`,blocks:[]});commit();render()};$('#resetBtn').onclick=restoreExample;$('#clearBtn').onclick=clearAll;$('#undoBtn').onclick=undo;$('#redoBtn').onclick=redo;$('#outBtn').onclick=openPopout;$('#inBtn').onclick=closePopout;$('#jsonBtn').onclick=exportJson;$('#svgBtn').onclick=exportSvg;$('#pngBtn').onclick=exportPng;
+$('#addSignal').onclick=()=>{signals.push({name:`signal_${signals.length+1}`,blocks:[]});commit();render()};$('#addCycle').onclick=addCycle;$('#resetBtn').onclick=restoreExample;$('#clearBtn').onclick=clearAll;$('#undoBtn').onclick=undo;$('#redoBtn').onclick=redo;$('#outBtn').onclick=openPopout;$('#inBtn').onclick=closePopout;$('#jsonBtn').onclick=exportJson;$('#svgBtn').onclick=exportSvg;$('#pngBtn').onclick=exportPng;
 document.addEventListener('keydown',e=>{if((e.key==='Delete'||e.key==='Backspace')&&selectedBlock&&!/INPUT|TEXTAREA/.test(e.target.tagName)){e.preventDefault();removeBlock(selectedBlock)}});
 function setZoom(delta){zoom=Math.max(.75,Math.min(1.5,zoom+delta));document.documentElement.style.setProperty('--cell',`${72*zoom}px`);$('#zoomLabel').textContent=`${Math.round(zoom*100)}%`;layout()}
-$('#zoomIn').onclick=()=>setZoom(.25);$('#zoomOut').onclick=()=>setZoom(-.25);window.WaveCanvas={cycles,source,resizeDuration,placeBlock,undo,redo,clearAll,restoreExample,popoutDocument,removeBlock,svgText};render();
+$('#zoomIn').onclick=()=>setZoom(.25);$('#zoomOut').onclick=()=>setZoom(-.25);window.WaveCanvas={cycles,source,resizeDuration,placeBlock,addCycle,undo,redo,clearAll,restoreExample,popoutDocument,removeBlock,svgText};render();
