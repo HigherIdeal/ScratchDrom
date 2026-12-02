@@ -6,6 +6,7 @@
 
 - High, Low, P-Clock, N-Clock, Data, Unknown, High-Z, Gap, Rise, Fall 블록
 - 1-cycle 고정 배치, 겹침 구간 교체, 끝 경계 자동 확장
+- 빈 캔버스는 4 cycle부터 시작하고 `−/＋ cycle`로 안전하게 길이 조절
 - 블록 이동, 좌우 길이 조절, 인라인 텍스트 편집
 - PPT 도형처럼 드래그하는 WaveDrom 화살표와 라벨
 - 되돌리기, 앞으로가기, 전체 지우기, 예제 복원
@@ -47,7 +48,7 @@ npm run dist:win
 생성 결과:
 
 ```text
-release\ScratchDrom-Setup-1.0.1.exe
+release\ScratchDrom-Setup-1.0.2.exe
 ```
 
 ## GitHub Actions에서 설치파일 만들기
@@ -59,8 +60,8 @@ release\ScratchDrom-Setup-1.0.1.exe
 태그를 푸시하면 설치파일이 해당 GitHub Release에도 자동 첨부됩니다.
 
 ```powershell
-git tag v1.0.1
-git push origin v1.0.1
+git tag v1.0.2
+git push origin v1.0.2
 ```
 
 ## 기존 소스 업데이트
@@ -76,7 +77,7 @@ npm start
 
 1. 팔레트의 블록을 원하는 신호와 cycle 위치로 드래그합니다.
 2. 빈 cycle을 클릭하면 선택된 블록이 1 cycle 길이로 배치됩니다.
-3. `＋ cycle`을 누르거나 끝 경계로 드래그해 타임라인을 늘립니다.
+3. `−/＋ cycle`로 빈 오른쪽 구간을 줄이거나 늘리고, 끝 경계 드래그로 자동 확장합니다.
 4. 블록 좌우 핸들을 드래그해 시작 위치와 길이를 변경합니다.
 5. 블록을 더블클릭해 내부 텍스트를 편집합니다.
 6. `화살표`를 켠 뒤 시작점에서 끝점까지 드래그해 WaveDrom edge를 만듭니다.
@@ -87,6 +88,8 @@ npm start
 ## Cycle 배치 규칙
 
 - 새 블록은 항상 정확히 1 cycle을 차지합니다.
+- 완전히 빈 캔버스는 4 cycle로 정리됩니다.
+- `− cycle`은 블록이나 화살표가 있는 구간을 자르지 않습니다.
 - 블록을 삭제해도 다른 블록은 왼쪽으로 이동하지 않습니다.
 - 기존 블록 위에 새 블록을 놓으면 겹친 cycle만 교체됩니다.
 - 여러 cycle 블록이 겹치면 좌우의 겹치지 않은 구간은 원래 위치에 남습니다.
