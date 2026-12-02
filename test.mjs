@@ -17,14 +17,22 @@ globalThis.document={
   querySelectorAll(){return[]},
   addEventListener(){}
 };
+globalThis.location={href:'file:///ScratchDrom/dist/index.html'};
 let rendered;
 globalThis.window={WaveDrom:{RenderWaveForm(index,source,output){rendered={index,source,output}}}};
 
 await import('./dist/app.js');
 const html=await readFile(new URL('./dist/index.html',import.meta.url),'utf8');
 const app=await readFile(new URL('./dist/app.js',import.meta.url),'utf8');
-assert.match(html,/wavedrom@3\.5\.0\/skins\/default\.js/);
-assert.match(html,/wavedrom@3\.5\.0\/wavedrom\.min\.js/);
+const main=await readFile(new URL('./electron/main.cjs',import.meta.url),'utf8');
+const pkg=JSON.parse(await readFile(new URL('./package.json',import.meta.url),'utf8'));
+assert.match(html,/vendor\/default\.js/);
+assert.match(html,/vendor\/wavedrom\.min\.js/);
+assert.doesNotMatch(html,/cdn\.jsdelivr\.net/);
+assert.doesNotMatch(app,/cdn\.jsdelivr\.net/);
+assert.match(main,/contextIsolation: true/);
+assert.equal(pkg.build.win.target[0].target,'nsis');
+assert.equal(pkg.build.win.artifactName,'ScratchDrom-Setup-${version}.${ext}');
 assert.equal(rendered.index,0);
 assert.equal(rendered.output,'WaveDrom_Display_');
 assert.equal(rendered.source.head.tick,0);
@@ -58,7 +66,7 @@ assert.match(app,/className='block-edit'/);
 assert.match(app,/classList\.toggle\('discarding'/);
 assert.match(app,/function exportPng/);
 assert.match(window.WaveCanvas.popoutDocument(),/id="Popout_0"/);
-assert.match(window.WaveCanvas.popoutDocument(),/wavedrom@3\.5\.0\/wavedrom\.min\.js/);
+assert.match(window.WaveCanvas.popoutDocument(),/vendor\/wavedrom\.min\.js/);
 window.WaveCanvas.addCycle();
 assert.equal(window.WaveCanvas.cycles(),13);
 window.WaveCanvas.undo();

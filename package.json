@@ -1,0 +1,49 @@
+{
+  "name": "scratchdrom",
+  "version": "1.0.0",
+  "description": "Visual WaveDrom timing diagram editor",
+  "main": "electron/main.cjs",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "vendor": "node scripts/copy-vendor.mjs",
+    "test": "node test.mjs",
+    "dist:win": "npm run vendor && electron-builder --win nsis"
+  },
+  "dependencies": {
+    "wavedrom": "3.5.0"
+  },
+  "devDependencies": {
+    "electron": "^39.0.0",
+    "electron-builder": "^26.0.0"
+  },
+  "build": {
+    "appId": "com.higherideal.scratchdrom",
+    "productName": "ScratchDrom",
+    "asar": true,
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**/*",
+      "electron/**/*",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": ["x64"]
+        }
+      ],
+      "artifactName": "ScratchDrom-Setup-${version}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "ScratchDrom"
+    }
+  }
+}
