@@ -1,0 +1,56 @@
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+
+class Element {
+  constructor(){this.style={setProperty(){}};this.classList={add(){},remove(){},toggle(){}};this.children=[];this.dataset={};this.innerHTML=''}
+  append(child){this.children.push(child)}
+  querySelector(selector){return selector==='svg'?null:new Element()}
+}
+
+const elements=new Map();
+globalThis.document={
+  documentElement:new Element(),
+  createElement(){return new Element()},
+  querySelector(selector){if(!elements.has(selector))elements.set(selector,new Element());return elements.get(selector)},
+  querySelectorAll(){return[]},
+  addEventListener(){}
+};
+let rendered;
+globalThis.window={WaveDrom:{RenderWaveForm(index,source,output){rendered={index,source,output}}}};
+
+await import('./dist/app.js');
+const html=await readFile(new URL('./dist/index.html',import.meta.url),'utf8');
+const app=await readFile(new URL('./dist/app.js',import.meta.url),'utf8');
+assert.match(html,/wavedrom@3\.5\.0\/skins\/default\.js/);
+assert.match(html,/wavedrom@3\.5\.0\/wavedrom\.min\.js/);
+assert.equal(rendered.index,0);
+assert.equal(rendered.output,'WaveDrom_Display_');
+assert.equal(rendered.source.head.tick,0);
+assert.deepEqual(rendered.source.signal.map(s=>s.wave),['p.p.p.p.p.p.','x=..=..z.=..','0.1......0..']);
+assert.deepEqual(rendered.source.signal[1].data,['A','B','C']);
+assert.equal(window.WaveCanvas.cycles(),12);
+assert.equal(window.WaveCanvas.resizeDuration(2,136),4);
+assert.equal(window.WaveCanvas.resizeDuration(2,-999),1);
+assert.match(elements.get('#timeline').innerHTML,/>12<\/span>$/);
+assert.equal(elements.get('#palette').children.length,10);
+assert.match(html,/id="undoBtn"/);
+assert.match(html,/id="outBtn"/);
+assert.match(html,/id="pngBtn"/);
+assert.doesNotMatch(html,/class="intro"/);
+assert.doesNotMatch(app,/window\.prompt|prompt\(/);
+assert.match(app,/className='block-edit'/);
+assert.match(app,/classList\.toggle\('discarding'/);
+assert.match(app,/function exportPng/);
+assert.match(window.WaveCanvas.popoutDocument(),/id="Popout_0"/);
+assert.match(window.WaveCanvas.popoutDocument(),/wavedrom@3\.5\.0\/wavedrom\.min\.js/);
+window.WaveCanvas.clearAll();
+assert.deepEqual(window.WaveCanvas.source().signal,[{name:'signal_1',wave:'zzzzzzzzzz'}]);
+window.WaveCanvas.undo();
+assert.equal(window.WaveCanvas.cycles(),12);
+window.WaveCanvas.redo();
+assert.deepEqual(window.WaveCanvas.source().signal,[{name:'signal_1',wave:'zzzzzzzzzz'}]);
+window.WaveCanvas.undo();
+const lane=[['high',0,4,'H'],['low',6,2,'L']],inserted=['data',2,1,'X'];
+window.WaveCanvas.placeBlock(lane,inserted,2,1);
+assert.deepEqual(lane,[['high',0,2,'H'],['data',2,1,'X'],['high',3,1,''],['low',6,2,'L']]);
+console.log('WaveDrom render call: ok');

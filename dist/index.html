@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0f172a">
+  <title>Wave Canvas</title>
+  <meta name="description" content="블록으로 빠르게 만드는 WaveDrom 신호 캔버스">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header>
+    <a class="brand" href="#" aria-label="Wave Canvas 홈"><span class="brand-mark">W</span><span>Wave Canvas</span></a>
+    <div class="header-actions">
+      <button class="ghost icon-btn" id="undoBtn" title="되돌리기" aria-label="되돌리기">↶</button>
+      <button class="ghost icon-btn" id="redoBtn" title="앞으로가기" aria-label="앞으로가기">↷</button>
+      <button class="ghost" id="resetBtn">예제</button>
+      <button class="danger" id="clearBtn">모두 지우기</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="workspace">
+      <aside class="palette" aria-label="블록 팔레트">
+        <div class="panel-title"><span>블록</span><small>끌어서 배치</small></div>
+        <div class="palette-grid" id="palette"></div>
+      </aside>
+
+      <div class="editor">
+        <div class="editor-toolbar">
+          <div><strong>Timing diagram</strong><span id="signalCount">3 signals</span></div>
+          <div class="zoom"><button id="zoomOut" aria-label="축소">−</button><span id="zoomLabel">100%</span><button id="zoomIn" aria-label="확대">+</button></div>
+        </div>
+        <div class="timeline-wrap">
+          <div class="timeline" id="timeline"></div>
+          <div class="rows" id="rows"></div>
+        </div>
+        <button class="add-signal" id="addSignal">＋ 신호 추가</button>
+      </div>
+    </section>
+
+    <section class="diagram-panel" aria-labelledby="diagramTitle">
+      <div class="diagram-head"><div><span class="live-dot"></span><strong id="diagramTitle">WaveDrom SVG</strong></div><div class="diagram-actions"><span>실시간</span><button class="ghost" id="jsonBtn">JSON</button><button class="ghost" id="svgBtn">SVG</button><button class="ghost" id="pngBtn">PNG</button><button class="ghost" id="outBtn">OUT</button><button class="ghost" id="inBtn" disabled>IN</button></div></div>
+      <div class="diagram-scroll"><div id="diagram"></div></div>
+    </section>
+  </main>
+
+  <div class="toast" id="toast" role="status" aria-live="polite">JSON이 복사되었습니다</div>
+  <script src="https://cdn.jsdelivr.net/npm/wavedrom@3.5.0/skins/default.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/wavedrom@3.5.0/wavedrom.min.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
