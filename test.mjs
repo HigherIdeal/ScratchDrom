@@ -4,6 +4,7 @@ import {readFile} from 'node:fs/promises';
 class Element {
   constructor(){this.style={setProperty(){}};this.classList={add(){},remove(){},toggle(){},contains(){return false}};this.children=[];this.dataset={};this.innerHTML=''}
   append(child){this.children.push(child)}
+  setAttribute(){}
   querySelector(selector){return selector==='svg'?null:new Element()}
   querySelectorAll(selector){return selector==='.resize'?[new Element(),new Element()]:[]}
 }
@@ -37,12 +38,20 @@ assert.deepEqual(window.WaveCanvas.resizeBlock(4,3,999,'left',72),[6,1]);
 assert.deepEqual(window.WaveCanvas.resizeBlock(4,3,-999,'left',72),[0,7]);
 assert.equal(window.WaveCanvas.expandedCycleCount(10,8),10);
 assert.equal(window.WaveCanvas.expandedCycleCount(10,9),11);
+const arrowSource=window.WaveCanvas.buildSource(
+  [{name:'req',blocks:[['low',0,4,'']]},{name:'ack',blocks:[['high',0,4,'']]}],
+  [{from:[0,1],to:[1,2],label:'response'}],4
+);
+assert.equal(arrowSource.signal[0].node,'.a..');
+assert.equal(arrowSource.signal[1].node,'..b.');
+assert.deepEqual(arrowSource.edge,['a~>b response']);
 assert.match(elements.get('#timeline').innerHTML,/>12<\/span>$/);
 assert.equal(elements.get('#palette').children.length,10);
 assert.match(html,/id="undoBtn"/);
 assert.match(html,/id="outBtn"/);
 assert.match(html,/id="pngBtn"/);
 assert.match(html,/id="addCycle"/);
+assert.match(html,/id="arrowBtn"/);
 assert.doesNotMatch(html,/class="intro"/);
 assert.doesNotMatch(app,/window\.prompt|prompt\(/);
 assert.match(app,/className='block-edit'/);
