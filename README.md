@@ -6,7 +6,7 @@
 
 ## 주요 기능
 
-- High, Low, P-Clock, N-Clock, Data 색상(기본/2–9), Unknown, High-Z, Gap, Rise, Fall 블록
+- High, Low, P-Clock, N-Clock, Data 색상(기본/2–9), Unknown, High-Z, Gap 블록
 - 1 T / ½ T / ¼ T / ⅛ T 배치, 겹침 구간 교체, 끝 경계 자동 확장
 - 빈 캔버스는 4 cycle부터 시작하고 `−/＋ cycle`로 안전하게 길이 조절
 - 블록 이동, 좌우 길이 조절, 인라인 텍스트 편집
@@ -50,7 +50,7 @@ npm run dist:win
 생성 결과:
 
 ```text
-release\ScratchDrom-Setup-2.0.0.exe
+release\ScratchDrom-Setup-2.0.1.exe
 ```
 
 ## GitHub Actions에서 설치파일 만들기
@@ -62,8 +62,8 @@ release\ScratchDrom-Setup-2.0.0.exe
 태그를 푸시하면 설치파일이 해당 GitHub Release에도 자동 첨부됩니다.
 
 ```powershell
-git tag v2.0.0
-git push origin v2.0.0
+git tag v2.0.1
+git push origin v2.0.1
 ```
 
 ## 기존 소스 업데이트
@@ -89,11 +89,12 @@ npm start
 10. **새 창에서 보기**를 누르면 더 큰 미리보기 창이 열립니다. Ctrl+휠로 커서 중심 확대·축소, 왼쪽 버튼 드래그로 상하좌우 이동, **초기화**로 원래 위치와 크기를 복원합니다.
 11. 상단의 **도움말** 버튼을 클릭하면 조작법과 단축키가 팝업으로 열립니다.
 
-## 2.0.0: 분주·위상·DDR
+## 주파수·위상·DDR
 
-**격자 간격**에서 한 기준 주기(T)를 2, 4, 8등분할 수 있습니다. DQ 등 신호의 전이 시점은 클럭 블록과 독립적으로 편집합니다. 클럭 블록의 **블록 타이밍 설정**에는 다음 값이 있습니다.
+**전이 스냅**에서 한 기준 주기(T)를 2, 4, 8등분할 수 있습니다. 편집기와 SVG는 정수 T에만 번호를 붙이고 기존 1 T 폭을 유지합니다. DQ 등 신호의 전이 시점은 클럭 블록과 독립적으로 편집합니다. 클럭 블록의 **블록 타이밍 설정**에는 다음 값이 있습니다.
 
-- **분주 N**: 클럭 주기는 N × T입니다.
+- **주파수 배수**: 블록을 놓을 때 ⅛×, ¼×, ½×, 1×, 2×, 4×, 8×, 16×, 32×를 선택합니다. 2×는 1 T 안에 두 주기, ½×는 2 T에 한 주기입니다.
+- **에지 화살표**: 원본 WaveDrom의 p/n은 화살표 없음, P/N은 각각 상승/하강 에지 표시입니다.
 - **위상**: 블록 시작에 대한 P 클럭의 상승 또는 N 클럭의 하강 에지 오프셋입니다. 클럭 블록을 잘라내도 잘리지 않은 부분의 에지 타이밍은 유지됩니다.
 - **High/Low 시간**: P 클럭이면 High, N 클럭이면 Low 시간을 T 단위로 입력합니다. 예를 들어 P 클럭 ÷2, 위상 0.25 T, High 1 T는 시작에서 0.25 T 뒤에 첫 상승, 1.25 T 뒤에 첫 하강하는 50% 듀티입니다.
 
@@ -111,7 +112,7 @@ npm start
 ### 구현 순서와 시간 모델
 
 1. 편집 모델의 기준 주기를 T로 유지하고 ⅛ T까지 시작, 길이, 화살표 좌표를 저장합니다.
-2. 분주·위상·듀티에 맞춰 클럭 에지를 계산한 뒤, 모든 레인과 화살표를 같은 시간 격자에 놓습니다. 실제 데이터에 필요한 최소 해상도 S(2, 4, 8)를 골라 WaveJSON의 행별 `period: 1/S`, 전역 `config.hscale: S`로 변환합니다. 순정 WaveDrom 3.5.0이 렌더링하며, 정수 주기만 쓰는 기존 예제는 원래 WaveJSON을 유지합니다.
+2. 분주·위상·듀티에 맞춰 클럭 에지를 계산한 뒤, 모든 레인과 화살표를 같은 시간 격자에 놓습니다. 내부 시간 해상도 S에 맞춰 WaveJSON의 레인별 `period: 1/S`, 전역 `hscale: S`로 변환합니다. 앱의 WaveDrom 포크는 브릭 폭을 1/S로 줄이되, 기준 주기 눈금·전체 폭·글자 크기는 유지합니다. 순정 WaveDrom으로 JSON을 열면 이 로컬 렌더링 패치가 없으므로 폭이 넓어질 수 있습니다. 동일한 모양을 옮길 때는 SVG/PNG를 사용하세요.
 3. 읽기·쓰기 8개 에지 위치, ⅛ T 분주/위상, 잘린 클럭 붙여넣기, 기존 편집/미리보기 동작을 검증합니다.
 
 ## Cycle 배치 규칙
@@ -146,7 +147,7 @@ ScratchDrom/
 │  ├─ app.js
 │  └─ timing.js
 ├─ electron/main.cjs
-├─ scripts/copy-vendor.mjs
+├─ scripts/ (WaveDrom 렌더러 패치와 복사)
 ├─ package.json
 ├─ package-lock.json
 ├─ test.mjs
@@ -158,7 +159,7 @@ ScratchDrom/
 - HTML, CSS, JavaScript
 - Electron
 - electron-builder와 NSIS Windows 설치파일
-- 공식 WaveDrom 3.5.0 로컬 포함
+- WaveDrom 3.5.0 기반 고정 폭 렌더러 로컬 포함
 - 사용자 데이터는 앱 안에서만 처리
 
 ## 문제 해결

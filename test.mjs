@@ -58,7 +58,7 @@ assert.equal(arrowSource.signal[0].node,'.a..');
 assert.equal(arrowSource.signal[1].node,'..b.');
 assert.deepEqual(arrowSource.edge,['a~>b response']);
 assert.match(elements.get('#timeline').innerHTML,/>12<\/span>/);
-assert.equal(elements.get('#palette').children.length,10);
+assert.equal(elements.get('#palette').children.length,8);
 assert.match(html,/id="undoBtn"/);
 assert.match(html,/id="outBtn">새 창에서 보기/);
 assert.doesNotMatch(html,/id="inBtn"/);
@@ -203,3 +203,17 @@ const rangeTarget=[];
 pasteRange(rangeTarget,[],partial,0,.25);
 assert.deepEqual(ticks(buildSource(rangeTarget,[],4).signal[0]).slice(0,3),[[0,'z'],[.25,'l'],[.75,'h']]);
 assert.deepEqual(window.WaveCanvas.resizeBlock(0,1,-63,'right',72,.125),[0,.125]);
+
+const fast=(type,period,marker,phase=0)=>({name:type,blocks:[[type,0,4,'',null,{divide:period,first:period/2,phase,marker}]]});
+const native=buildSource([fast('pulse',1,true),fast('negclock',1,false),fast('negclock',1,true)],[],4);
+assert.deepEqual(native.signal.map(({wave})=>wave),['P...','n...','N...']);
+for(const multiplier of [1/8,1/4,1/2,1,2,4,8,16,32]){
+  const mixed=buildSource([...['pulse','negclock'].map(type=>{const lane=fast(type,1/multiplier,true,.125);lane.blocks[0][2]=8;return lane})],[],8);
+  const [pos,neg]=mixed.signal;
+  assert.equal(mixed.config.hscale*pos.period,1);
+  assert.equal(pos.wave.length*pos.period,8);
+  assert.equal((pos.wave.match(/H/g)||[]).length,8*multiplier);
+  assert.equal((neg.wave.match(/L/g)||[]).length,8*multiplier);
+  assert.equal(pos.wave.includes('L'),false);
+  assert.equal(neg.wave.includes('H'),false);
+}

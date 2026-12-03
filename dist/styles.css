@@ -61,3 +61,7 @@ header{height:46px;min-height:46px;padding:0 max(14px,calc((100vw - 1560px)/2))}
 fieldset.timing-fields{border:1px solid var(--line);border-radius:8px}
 .timing-fields label{display:grid;gap:4px;font-size:13px;font-weight:700}
 .timing-fields input{width:100px}.timing-fields small{flex-basis:100%}
+.timeline .cycle-tick{justify-items:start;padding-left:4px}
+.timing-fields select{width:100px;border:1px solid #cbd5e1;border-radius:6px;padding:4px 7px;background:#fff;color:var(--ink);font:inherit}
+.timing-fields .marker-option{display:flex;align-items:center;align-self:end;padding:6px 0;gap:5px}
+.timing-fields .marker-option input{width:auto}

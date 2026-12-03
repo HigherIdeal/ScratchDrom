@@ -3,8 +3,7 @@ const TYPES={
   high:{label:'High',wave:'1',symbol:'1',color:'#ef476f'},low:{label:'Low',wave:'0',symbol:'0',color:'#3b82f6'},
   pulse:{label:'P-Clock',wave:'p',symbol:'⌁',color:'#8b5cf6'},negclock:{label:'N-Clock',wave:'n',symbol:'⌄',color:'#7c3aed'},
   data:{label:'Data',wave:'=',symbol:'D',color:'#f59e0b',hasData:true},unknown:{label:'Unknown',wave:'x',symbol:'X',color:'#64748b'},
-  highz:{label:'High-Z',wave:'z',symbol:'Z',color:'#10b981'},gap:{label:'Gap',wave:'|',symbol:'⋮',color:'#94a3b8'},
-  rise:{label:'Rise',wave:'u',symbol:'↗',color:'#06b6d4'},fall:{label:'Fall',wave:'d',symbol:'↘',color:'#f97316'}
+  highz:{label:'High-Z',wave:'z',symbol:'Z',color:'#10b981'},gap:{label:'Gap',wave:'|',symbol:'⋮',color:'#94a3b8'}
 };
 const initial=[
   {name:'clk',blocks:[['pulse',0,2,''],['pulse',2,2,''],['pulse',4,2,''],['pulse',6,2,''],['pulse',8,2,''],['pulse',10,2,'']]},
@@ -90,7 +89,7 @@ function layout(){
 function renderTicks(){
   const first=Math.max(0,Math.floor((wrap.scrollLeft||0)/cellSize())-1);
   const count=Math.min(gridCols-first,Math.ceil((wrap.clientWidth||900)/cellSize())+3);
-  timeline.innerHTML='<span class="tick tick-corner"></span>'+Array.from({length:count},(_,i)=>`<span class="tick cycle-tick ${(first+i)%5===0?'major':''}" style="--col:${first+i}">${first+i+(snap===1?1:0)}</span>`).join('');
+  timeline.innerHTML='<span class="tick tick-corner"></span>'+Array.from({length:count},(_,i)=>`<span class="tick cycle-tick ${(first+i)%5===0?'major':''}" style="--col:${first+i}">${first+i}</span>`).join('');
 }
 wrap.onscroll=()=>{
   let extended=false;
@@ -200,7 +199,7 @@ function pasteSelection(){
   gridRows=Math.max(gridRows,selection.bottom+2);gridCols=Math.max(gridCols,Math.ceil(selection.right+2));
   commit();render();showToast('선택 영역 붙여넣음');return true;
 }
-function blockLabel(block){const t=TYPES[block[0]],text=block[3];return text||`${t.label}${block[2]!==1?` · ${block[2]} T`:''}`}
+function blockLabel(block){const t=TYPES[block[0]],text=block[3];if(timing.isClock(block[0])&&block[5]&&!text){const c=timing.settings(block);return `${c.marker?t.wave.toUpperCase():t.wave} · ${frequencyLabel(1/c.divide)}×`}return text||`${t.label}${block[2]!==1?` · ${block[2]} T`:''}`}
 function markSelected(el,block){selectedBlock=block;selectedArrow=null;selection=null;renderSelection();syncTools();renderArrows();document.querySelectorAll('.wave-block').forEach(x=>x.classList.remove('selected'));el.classList.add('selected')}
 function beginEdit(el,block){if(el.querySelector('.block-edit'))return;markSelected(el,block);const label=el.querySelector('.block-label'),input=document.createElement('input');input.className='block-edit';input.value=block[3]||'';input.setAttribute('aria-label','블록 텍스트');label.replaceWith(input);el.draggable=false;let cancelled=false;input.onkeydown=e=>{if(e.key==='Enter')input.blur();if(e.key==='Escape'){cancelled=true;input.blur()}};input.onblur=()=>{el.draggable=true;if(!cancelled){block[3]=input.value.trim();commit()}render()};input.focus();input.select()}
 function updateDiscard(e){if(!dragged||(!e.clientX&&!e.clientY))return;const area=$('.timeline-wrap').getBoundingClientRect(),box=dragged.el.getBoundingClientRect(),left=e.clientX-dragged.offsetX,top=e.clientY-dragged.offsetY;const outsideX=Math.max(0,area.left-left)+Math.max(0,left+box.width-area.right),outsideY=Math.max(0,area.top-top)+Math.max(0,top+box.height-area.bottom);dragged.discard=outsideX>box.width/2||outsideY>box.height/2;dragged.el.classList.toggle('discarding',dragged.discard)}
@@ -253,9 +252,10 @@ function bindTrack(track){
     e.preventDefault();track.classList.remove('drag-over');
     const type=e.dataTransfer.getData('type'),[row,start]=gridPoint(e);
     if(!Object.hasOwn(TYPES,type)&&!dragged)return;
+    if(timing.isClock(type)){openTiming([type,start,1,''],row);return}
     const signal=ensureSignal(signals,row);selection=null;selectedArrow=null;
     if(Object.hasOwn(TYPES,type)){
-      const block=[type,start,timing.isClock(type)?1:snap,''];if(type==='data')block.push(dataColor);
+      const block=[type,start,snap,''];if(type==='data')block.push(dataColor);
       placeBlock(signal.blocks,block,start);selectedBlock=block;
     }else{
       const moving=dragged.block,from=signals.find(s=>s.blocks.includes(moving));
@@ -288,7 +288,20 @@ function buildSource(signalData,arrowData,count){
 function source(){return buildSource(signals,arrows,cycles())}
 function output(){const value=source();json=JSON.stringify(value,null,2);renderDiagram(value);renderPopout()}
 function scheduleOutput(){if(outputFrame)return;const raf=window.requestAnimationFrame||((fn)=>{fn();return 0});outputFrame=raf(()=>{outputFrame=0;output()})}
-function renderDiagram(value){const target=$('#diagram');target.innerHTML='<div id="WaveDrom_Display_0"></div>';if(!window.WaveDrom){target.textContent='WaveDrom을 불러오지 못했습니다. 인터넷 연결을 확인하세요.';return}window.WaveDrom.RenderWaveForm(0,value,'WaveDrom_Display_');const svg=target.querySelector('svg');if(svg){svg.setAttribute('role','img');svg.setAttribute('aria-label','WaveDrom 타이밍 다이어그램')}}
+function prepareCompactSkin(scale){
+  const skin=structuredClone(window.WaveSkin.default),defs=skin.find(node=>Array.isArray(node)&&node[0]==='defs');
+  for(const glyph of defs.slice(1)){
+    const id=glyph[1]?.id;
+    for(const node of glyph.slice(2))if(node[0]==='path'){
+      node[1]['vector-effect']='non-scaling-stroke';
+    }
+    if(id==='Pclk'||id==='Nclk')glyph[2][1].transform=`scale(${Math.sqrt(scale)} 1)`;
+  }
+  window.WaveSkin.scratchCompact=skin;
+}
+function renderDiagram(value){const target=$('#diagram');target.innerHTML='<div id="WaveDrom_Display_0"></div>';if(!window.WaveDrom){target.textContent='WaveDrom을 불러오지 못했습니다. 인터넷 연결을 확인하세요.';return}const scale=value.config?.hscale||1;
+  if(scale>1&&window.WaveSkin){prepareCompactSkin(scale);value={...value,config:{...value.config,skin:'scratchCompact',scratchCompact:true}}}
+  window.WaveDrom.RenderWaveForm(0,value,'WaveDrom_Display_');const svg=target.querySelector('svg');if(svg){svg.setAttribute('role','img');svg.setAttribute('aria-label','WaveDrom 타이밍 다이어그램')}}
 const PREVIEW_ZOOM=1.35;
 function popoutDocument(){
   return `<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -404,43 +417,49 @@ $('.diagram-scroll').oncontextmenu=e=>{e.preventDefault();copyDiagramPng(window,
 $('#snap').onchange=e=>{snap=Number(e.target.value);selection=null;commit();render()};
 $('#exampleSelect').onchange=e=>{restoreExample(e.target.value);e.target.value=''};
 const timingDialog=$('#timingDialog'),timingForm=$('#timingForm');
-$('#timingBtn').onclick=()=>{
-  if(!selectedBlock)return;
-  const clock=timing.isClock(selectedBlock[0]),c=timing.settings(selectedBlock);
+const frequencyLabel = n=>({.125:'1/8',.25:'1/4',.5:'1/2'}[n]||String(n));
+const frequency=$('#timingFrequency'),phaseField=$('#timingPhase'),firstField=$('#timingFirst');
+frequency.innerHTML=timing.frequencies.map(n=>`<option value="${n}">${frequencyLabel(n)}×</option>`).join('');
+let editingTiming=null,lastPeriod=1;
+function openTiming(block,row=null){
+  const c=timing.settings(block),clock=timing.isClock(block[0]);
+  editingTiming={block,row};
+  $('#timingTitle').textContent=row===null?'블록 타이밍 설정':'클럭 블록 배치';
   $('#clockSettings').disabled=!clock;$('#clockSettings').hidden=!clock;
-  $('#firstLabel').textContent=selectedBlock[0]==='negclock'?'Low 시간 (T)':'High 시간 (T)';
-  $('#timingStart').value=selectedBlock[1];$('#timingDuration').value=selectedBlock[2];
-  $('#timingDivide').value=c.divide;$('#timingPhase').value=c.phase;$('#timingFirst').value=c.first;
-  $('#timingPhase').setCustomValidity('');$('#timingFirst').setCustomValidity('');
+  $('#firstLabel').textContent=block[0]==='negclock'?'Low 시간 (T)':'High 시간 (T)';
+  $('#edgeMarkerLabel').textContent=block[0]==='negclock'?'하강 에지 화살표 (N)':'상승 에지 화살표 (P)';
+  $('#edgeMarker').checked=Boolean(c.marker);
+  $('#timingStart').value=block[1];$('#timingDuration').value=block[2];
+  lastPeriod=c.divide;frequency.value=1/c.divide;phaseField.value=c.phase;firstField.value=c.first;
+  firstField.setCustomValidity('');
   timingDialog.showModal();
+}
+$('#timingBtn').onclick=()=>{if(selectedBlock)openTiming(selectedBlock)};
+frequency.onchange=()=>{
+  const period=1/Number(frequency.value);
+  const first=Math.min(period-1/64,Math.max(1/64,quantize(firstField.valueAsNumber*period/lastPeriod,1/64)));
+  firstField.value=Number.isFinite(first)?first:period/2;
+  lastPeriod=period;firstField.setCustomValidity('');
 };
-let lastDivide=1;
-$('#timingDivide').onfocus=e=>{lastDivide=e.target.valueAsNumber};
-$('#timingDivide').onchange=e=>{
-  const divide=e.target.valueAsNumber, first=$('#timingFirst');
-  if(divide>=1&&divide<=32&&lastDivide>=1&&Number.isFinite(first.valueAsNumber)){
-    first.value=Math.min(divide-.125,Math.max(.125,quantize(first.valueAsNumber*divide/lastDivide,.125)));
-    lastDivide=divide;
-  }
-};
-timingForm.oninput=()=>{$('#timingPhase').setCustomValidity('');$('#timingFirst').setCustomValidity('')};
+firstField.oninput=()=>firstField.setCustomValidity('');
 timingForm.onsubmit=e=>{
   e.preventDefault();
-  const block=selectedBlock, lane=signals.find(s=>s.blocks.includes(block));
-  if(!lane)return;
+  const {block,row}=editingTiming||{};
+  if(!block)return;
   const start=$('#timingStart').valueAsNumber,duration=$('#timingDuration').valueAsNumber;
-  const period=$('#timingDivide').valueAsNumber,phase=$('#timingPhase'),first=$('#timingFirst');
   if(timing.isClock(block[0])){
-    phase.setCustomValidity(phase.valueAsNumber>=period?'위상은 클럭 주기보다 작아야 합니다.':'');
-    first.setCustomValidity(first.valueAsNumber>=period?'High/Low 시간은 클럭 주기보다 작아야 합니다.':'');
+    const period=1/Number(frequency.value);
+    firstField.setCustomValidity(firstField.valueAsNumber>=period?'High/Low 시간은 클럭 주기보다 작아야 합니다.':'');
     if(!timingForm.reportValidity())return;
-    block[4]??=null;block[5]={divide:period,phase:phase.valueAsNumber,first:first.valueAsNumber};
+    block[4]??=null;block[5]={divide:period,phase:phaseField.valueAsNumber,first:firstField.valueAsNumber,marker:$('#edgeMarker').checked};
   }
+  const lane=row===null?signals.find(s=>s.blocks.includes(block)):ensureSignal(signals,row);
+  if(!lane)return;
   placeBlock(lane.blocks,block,start,duration);
-  const scale=timing.resolution(signals,arrows);
-  if(scale>1/snap)snap=1/scale;
+  selectedBlock=block;selectedArrow=null;selection=null;
   timingDialog.close();commit();render();
 };
+timingDialog.onclose=()=>{editingTiming=null};
 $('#timingCancel').onclick=()=>timingDialog.close();
 $('#helpBtn').onclick=()=>$('#helpDialog').showModal();
 $('#addSignal').onclick=()=>{signals.push({name:`signal_${signals.length+1}`,blocks:[]});commit();render()};$('#arrowBtn').onclick=toggleArrowMode;$('#removeCycle').onclick=removeCycle;$('#addCycle').onclick=addCycle;$('#clearBtn').onclick=clearAll;$('#undoBtn').onclick=undo;$('#redoBtn').onclick=redo;$('#outBtn').onclick=openPopout;$('#jsonBtn').onclick=exportJson;$('#svgBtn').onclick=exportSvg;$('#pngBtn').onclick=exportPng;

@@ -1,6 +1,6 @@
 // ScratchDrom uses base cycles (T). Binary fractions keep 1/8 T edits exact.
 (function (root) {
-  const steps = [1, 2, 4, 8];
+  const frequencies = [.125,.25,.5,1,2,4,8,16,32];
   const isClock = type => type === 'pulse' || type === 'negclock';
   const mod = (n, d) => ((n % d) + d) % d;
   const settings = block => block[5] || {divide:1, phase:0, first:.5};
@@ -18,14 +18,15 @@
   function resolution(lanes, arrows) {
     let scale = 1, custom = false;
     const include = n => {
-      while (scale < 8 && !Number.isInteger(n * scale)) scale *= 2;
+      while (scale < 64 && !Number.isInteger(n * scale)) scale *= 2;
     };
     for (const {blocks} of lanes) for (const block of blocks) {
       include(block[1]); include(block[2]);
       if (isClock(block[0]) && block[5]) {
         const {divide, phase, first} = settings(block);
-        custom ||= divide !== 1 || phase !== 0 || first !== .5;
-        include(phase); include(first);
+        if(divide!==1||phase!==0||first!==.5){
+          custom=true;include(divide);include(phase);include(first);
+        }
       }
     }
     for (const {from,to} of arrows) {include(from[1]); include(to[1]);}
@@ -43,13 +44,14 @@
         for (let i = 0; i < size && at + i < wave.length; i++) {
           const active = mod(i / scale - phase, divide) < first;
           const level = active === (type === 'pulse') ? 'h' : 'l';
-          wave[at+i] = level === last ? '.' : level;
+          const marked=block[5]?.marker && active && mod(i/scale-phase,divide)===0;
+          wave[at+i] = level === last ? '.' : marked ? level.toUpperCase() : level;
           last = level;
         }
         previousLevel = last;
       } else {
         const level = type === 'low' ? 'l' : type === 'high' ? 'h' : undefined;
-        wave[at] = scale > 1 && level && at === previousEnd && level === previousLevel ? '.' : t.hasData && Object.hasOwn(colors,color) ? color : type === 'gap' && at === 0 && scale > 1 ? 'x' : t.wave;
+        wave[at] = scale > 1 && level && at === previousEnd && level === previousLevel ? '.' : t.hasData && Object.hasOwn(colors,color) ? color : type === 'gap' && at === 0 && scale > 1 ? 'x' : block[5]?.marker && isClock(type) ? t.wave.toUpperCase() : t.wave;
         for (let i = 1; i < size && at+i < wave.length; i++) wave[at+i] = '.';
         if (t.hasData) data.push(text || 'data');
         previousLevel = level;
@@ -72,5 +74,5 @@
       ]}
     ];
   }
-  root.ScratchTiming = {steps,isClock,settings,rephase,resolution,compileLane,ddrExample};
+  root.ScratchTiming = {frequencies,isClock,settings,rephase,resolution,compileLane,ddrExample};
 })(globalThis);

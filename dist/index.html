@@ -38,9 +38,9 @@
           <div class="editor-actions"><button class="ghost" id="arrowBtn" aria-pressed="false">↗ 화살표</button><select id="arrowStyle" aria-label="화살표 경로"></select><select id="arrowHeads" aria-label="화살표 방향"><option value="end">단방향</option><option value="both">양방향</option><option value="none">연결선</option></select><div class="cycle-controls"><button class="ghost" id="removeCycle">− cycle</button><button class="ghost" id="addCycle">＋ cycle</button></div><div class="zoom"><button id="zoomOut" aria-label="축소">−</button><span id="zoomLabel">100%</span><button id="zoomIn" aria-label="확대">+</button></div></div>
         </div>
         <div class="timing-toolbar">
-          <label>격자 간격 <select id="snap"><option value="1">1 T</option><option value="0.5">½ T</option><option value="0.25">¼ T</option><option value="0.125">⅛ T</option></select></label>
+          <label>전이 스냅 <select id="snap"><option value="1">1 T</option><option value="0.5">½ T</option><option value="0.25">¼ T</option><option value="0.125">⅛ T</option></select></label>
           <button class="ghost" id="timingBtn" aria-haspopup="dialog" disabled>블록 타이밍 설정</button>
-          <small>T = 기준 클럭 한 주기</small>
+          <small>T = 기준 클럭 한 주기 · 정수 눈금만 표시</small>
         </div>
         <div class="timeline-wrap" tabindex="0" aria-label="파형 편집 격자">
           <div class="timeline" id="timeline"></div>
@@ -72,8 +72,8 @@
       </dl>
       <h3>분주·위상·DDR</h3>
       <dl>
-        <dt>신호 전이</dt><dd>격자를 ½, ¼, ⅛ T로 바꾸면 에지 사이에도 블록을 놓을 수 있습니다. 블록을 선택하고 타이밍 설정을 열면 시작과 길이를 직접 입력할 수 있습니다.</dd>
-        <dt>클럭 옵션</dt><dd>P/N 클럭의 분주값 N은 주기 N×T를 뜻합니다. 위상은 블록 시작점에서 첫 상승(P) 또는 하강(N) 에지까지의 오프셋입니다. P의 High 또는 N의 Low 시간을 입력해 듀티를 바꾸세요. 예: ÷2, 위상 0.25 T, High 1 T면 50% 듀티입니다.</dd>
+        <dt>신호 전이</dt><dd>전이 스냅을 ½, ¼, ⅛ T로 바꿔도 기준 주기 폭과 정수 눈금은 그대로입니다. 블록을 선택하고 타이밍 설정을 열면 시작과 길이를 직접 입력할 수 있습니다.</dd>
+        <dt>클럭 옵션</dt><dd>P/N 클럭을 끌어 놓으면 주파수 배수와 에지 화살표를 고를 수 있습니다. 화살표 없음은 p/n, 상승 표시 P 또는 하강 표시 N입니다. ×2면 한 T 안에 클럭 두 주기가 들어갑니다. 위상은 기준 T 단위이며, High/Low 시간으로 듀티를 바꿀 수 있습니다.</dd>
         <dt>DDR4 예제</dt><dd>READ는 DQS 양쪽 에지가 DQ 경계에, WRITE는 DQ 구간 중앙에 옵니다. 예제는 BL8의 에지 관계를 보여 주는 개념도이며 실제 명령 지연이나 프리/포스트앰블 규격 검증용이 아닙니다.</dd>
       </dl>
       <h3>미리보기와 내보내기</h3>
@@ -93,10 +93,11 @@
       </div>
       <fieldset id="clockSettings" class="timing-fields">
         <legend>클럭 설정</legend>
-        <label>분주 (÷N)<input id="timingDivide" type="number" min="1" max="32" step="1" required></label>
-        <label>위상 (T)<input id="timingPhase" type="number" min="0" step="0.125" required></label>
-        <label><span id="firstLabel">High 시간 (T)</span><input id="timingFirst" type="number" min="0.125" step="0.125" required></label>
-        <small>주기 = N × T · 위상과 High/Low 시간은 주기보다 작아야 합니다.</small>
+        <label>주파수 배수<select id="timingFrequency" required></select></label>
+        <label>위상 (T)<input id="timingPhase" type="number" min="0" max="8" step="0.125" required></label>
+        <label><span id="firstLabel">High 시간 (T)</span><input id="timingFirst" type="number" min="0.015625" step="0.015625" required></label>
+        <label class="marker-option"><input id="edgeMarker" type="checkbox"><span id="edgeMarkerLabel">에지 화살표</span></label>
+        <small>클럭 주기 = T ÷ 주파수 배수 · 위상은 ⅛ T 단위 · 기본 듀티 50%</small>
       </fieldset>
       <button class="primary" type="submit">적용</button>
     </form>
