@@ -11,8 +11,40 @@ const initial=[
   {name:'enable',blocks:[['low',0,2,''],['high',2,7,''],['low',9,3,'']]}
 ];
 const MIN_CYCLES=4;
-let signals=structuredClone(initial),arrows=[],cycleCount=12,selected='high',selectedBlock=null,selectedArrow=null,arrowMode=false,drawingArrow=null,zoom=1,dragged=null,json='',history=[],historyIndex=0,diagramWindow=null,popoutTimer,outputFrame=0;
-const $=s=>document.querySelector(s),rows=$('#rows'),palette=$('#palette'),timeline=$('#timeline');
+// Fill values follow the bundled WaveDrom default skin; use darker ink for editor labels.
+const DATA_COLORS={
+  '=':['기본','#475569','#ffffff'],'2':['흰색','#475569','#ffffff'],'3':['노랑','#854d0e','#ffffb4'],
+  '4':['주황','#9a3412','#ffe0b9'],'5':['파랑','#1e40af','#b9e0ff'],'6':['하늘','#155e75','#ccfdfe'],
+  '7':['초록','#166534','#cdfdc5'],'8':['보라','#6b21a8','#f0c1fb'],'9':['분홍','#9f1239','#f5c2c0']
+};
+const EDGE_STYLES={
+  straight:['직선','-','->','<->'],curve:['곡선','~','~>','<~>'],
+  enter:['앞이 직선','-~','-~>','<-~>'],exit:['뒤가 직선','~-','~->',null],
+  horizontal:['가로 → 세로','-|','-|>','<-|>'],vertical:['세로 → 가로','|-','|->',null],
+  step:['가로 → 세로 → 가로','-|-','-|->','<-|->']
+};
+let dataColor='=',arrowStyle='curve',arrowHeads='end',selection=null,clipboard=null,gridCols=32,gridRows=16;
+let signals=structuredClone(initial),arrows=[],cycleCount=12,selected='high',selectedBlock=null,selectedArrow=null,arrowMode=false,drawingArrow=null,zoom=1,dragged=null,json='',history=[],historyIndex=0,diagramWindow=null,outputFrame=0;
+const $=s=>document.querySelector(s),rows=$('#rows'),palette=$('#palette'),timeline=$('#timeline'),wrap=$('.timeline-wrap');
+$('#dataColor').innerHTML=['=','2','3','4','5','6','7','8','9'].map(key=>`<option value="${key}">${DATA_COLORS[key][0]} (${key})</option>`).join('');
+$('#arrowStyle').innerHTML=Object.entries(EDGE_STYLES).map(([key,[name]])=>`<option value="${key}">${name}</option>`).join('');
+function edgeToken(arrow){const shapes=EDGE_STYLES[arrow.style]||EDGE_STYLES.curve;return shapes[arrow.heads==='none'?1:arrow.heads==='both'?3:2]||shapes[2]}
+function syncTools(){
+  const style=selectedArrow?.style||arrowStyle,heads=selectedArrow?.heads||arrowHeads;
+  $('#arrowStyle').value=style;
+  $('#arrowHeads').querySelector('option[value="both"]').disabled=!EDGE_STYLES[style][3];
+  $('#arrowHeads').value=heads;
+  $('#dataColor').value=selectedBlock?.[0]==='data'?(selectedBlock[4]||'='):dataColor;
+}
+function changeArrowStyle(){
+  arrowStyle=$('#arrowStyle').value;
+  arrowHeads=$('#arrowHeads').value;
+  if(arrowHeads==='both'&&!EDGE_STYLES[arrowStyle][3])arrowHeads='end';
+  if(selectedArrow){Object.assign(selectedArrow,{style:arrowStyle,heads:arrowHeads});commit();render()}
+  else syncTools();
+}
+$('#arrowStyle').onchange=$('#arrowHeads').onchange=changeArrowStyle;
+$('#dataColor').onchange=e=>{dataColor=e.target.value;if(selectedBlock?.[0]==='data'){selectedBlock[4]=dataColor;commit();render()}};
 history=[snapshot()];
 
 Object.entries(TYPES).forEach(([key,t])=>{const b=document.createElement('button');b.className='palette-item'+(key===selected?' active':'');b.draggable=true;b.dataset.type=key;b.style.setProperty('--block',t.color);b.innerHTML=`<b>${t.symbol}</b><span>${t.label}</span>`;b.onclick=()=>select(key);b.ondragstart=e=>e.dataTransfer.setData('type',key);palette.append(b)});
@@ -22,15 +54,15 @@ function cycles(){return Math.max(MIN_CYCLES,cycleCount,contentCycles())}
 function resizeBlock(start,duration,delta,edge,step=72*zoom){if(edge==='right')return[start,Math.max(1,Math.round(duration+delta/step))];const shift=Math.max(-start,Math.min(duration-1,Math.round(delta/step)));return[start+shift,duration-shift]}
 function resizeDuration(base,delta,step=72*zoom){return resizeBlock(0,base,delta,'right',step)[1]}
 function expandedCycleCount(count,cycle){return cycle>=count-1?cycle+2:count}
-function placeBlock(blocks,block,start,duration=block[2]){start=Math.max(0,Math.round(start));duration=Math.max(1,Math.round(duration));const end=start+duration,next=[];for(const old of blocks){if(old===block)continue;const [type,oldStart,oldDuration,text]=old,oldEnd=oldStart+oldDuration;if(oldEnd<=start||oldStart>=end){next.push(old);continue}if(oldStart<start)next.push([type,oldStart,start-oldStart,text]);if(oldEnd>end)next.push([type,end,oldEnd-end,oldStart<start?'':text])}block[1]=start;block[2]=duration;next.push(block);next.sort((a,b)=>a[1]-b[1]);blocks.splice(0,blocks.length,...next);return block}
+function placeBlock(blocks,block,start,duration=block[2]){start=Math.max(0,Math.round(start));duration=Math.max(1,Math.round(duration));const end=start+duration,next=[];for(const old of blocks){if(old===block)continue;const [type,oldStart,oldDuration,text,...rest]=old,oldEnd=oldStart+oldDuration;if(oldEnd<=start||oldStart>=end){next.push(old);continue}if(oldStart<start)next.push([type,oldStart,start-oldStart,text,...rest]);if(oldEnd>end)next.push([type,end,oldEnd-end,oldStart<start&&!TYPES[type].hasData?'':text,...rest])}block[1]=start;block[2]=duration;next.push(block);next.sort((a,b)=>a[1]-b[1]);blocks.splice(0,blocks.length,...next);return block}
 function snapshot(){return JSON.stringify({signals,arrows,cycleCount})}
 function commit(){cycleCount=cycles();const state=snapshot();if(history[historyIndex]===state)return;history=history.slice(0,historyIndex+1);history.push(state);historyIndex++;historyButtons()}
 function historyButtons(){$('#undoBtn').disabled=historyIndex===0;$('#redoBtn').disabled=historyIndex===history.length-1}
-function restore(index){historyIndex=index;({signals,arrows,cycleCount}=JSON.parse(history[index]));selectedBlock=null;selectedArrow=null;render()}
+function restore(index){historyIndex=index;({signals,arrows,cycleCount}=JSON.parse(history[index]));selectedBlock=null;selectedArrow=null;selection=null;render()}
 function undo(){if(historyIndex>0)restore(historyIndex-1)}
 function redo(){if(historyIndex<history.length-1)restore(historyIndex+1)}
-function clearAll(){signals=[{name:'signal_1',blocks:[]}];arrows=[];cycleCount=MIN_CYCLES;selectedBlock=null;selectedArrow=null;commit();render()}
-function restoreExample(){signals=structuredClone(initial);arrows=[];cycleCount=12;selectedBlock=null;selectedArrow=null;commit();render()}
+function clearAll(){signals=[{name:'signal_1',blocks:[]}];arrows=[];cycleCount=MIN_CYCLES;selectedBlock=null;selectedArrow=null;selection=null;commit();render()}
+function restoreExample(){signals=structuredClone(initial);arrows=[];cycleCount=12;selectedBlock=null;selectedArrow=null;selection=null;commit();render()}
 function addCycle(){cycleCount=cycles()+1;commit();render()}
 function removeCycle(){cycleCount=Math.max(MIN_CYCLES,contentCycles(),cycles()-1);commit();render()}
 function emptyDiagram(){return!arrows.length&&!signals.some(s=>s.blocks.length)}
@@ -38,40 +70,172 @@ function removeBlock(block){for(const signal of signals){const i=signal.blocks.i
 function removeArrow(arrow){const i=arrows.indexOf(arrow);if(i<0)return false;arrows.splice(i,1);if(emptyDiagram())cycleCount=MIN_CYCLES;selectedArrow=null;commit();render();return true}
 function cellSize(){return parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--cell'))||72}
 function cycleAt(track,e){return Math.max(0,Math.floor((e.clientX-track.getBoundingClientRect().left)/cellSize()))}
-function layout(){const count=cycles();timeline.innerHTML='<span class="tick"></span>'+Array.from({length:count},(_,i)=>`<span class="tick">${i+1}</span>`).join('');timeline.style.gridTemplateColumns=`var(--label) repeat(${count},var(--cell))`;timeline.style.width=`calc(var(--label) + var(--cell)*${count})`;document.querySelectorAll('.signal-row').forEach(row=>{row.style.width=`calc(var(--label) + var(--cell)*${count})`;row.style.gridTemplateColumns=`var(--label) calc(var(--cell)*${count})`;row.querySelector('.track').style.minWidth=`calc(var(--cell)*${count})`})}
+function labelSize(){return parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--label'))||160}
+function layout(){
+  gridCols=Math.max(gridCols,cycles()+8);gridRows=Math.max(gridRows,signals.length+8);
+  rows.style.width=timeline.style.width=`calc(var(--label) + var(--cell)*${gridCols})`;
+  const blank=rows.querySelector('.blank-track');
+  if(blank)blank.style.height=`calc(var(--row) * ${gridRows-signals.length})`;
+  renderTicks();
+}
+function renderTicks(){
+  const first=Math.max(0,Math.floor((wrap.scrollLeft||0)/cellSize())-1);
+  const count=Math.min(gridCols-first,Math.ceil((wrap.clientWidth||900)/cellSize())+3);
+  timeline.innerHTML='<span class="tick tick-corner"></span>'+Array.from({length:count},(_,i)=>`<span class="tick cycle-tick ${(first+i)%5===0?'major':''}" style="--col:${first+i}">${first+i+1}</span>`).join('');
+}
+wrap.onscroll=()=>{
+  let extended=false;
+  if(wrap.scrollLeft+wrap.clientWidth>=wrap.scrollWidth-6*cellSize()){gridCols+=32;extended=true}
+  if(wrap.scrollTop+wrap.clientHeight>=wrap.scrollHeight-250){gridRows+=16;extended=true}
+  if(extended)layout();else renderTicks();
+};
+function gridPoint(e){
+  const box=rows.getBoundingClientRect(),height=rows.querySelector('.signal-row')?.getBoundingClientRect().height||84;
+  return [Math.max(0,Math.min(gridRows-1,Math.floor((e.clientY-box.top)/height))),Math.max(0,Math.min(gridCols-1,Math.floor((e.clientX-box.left-labelSize())/cellSize())))];
+}
+function rangeBetween(a,b){return {top:Math.min(a[0],b[0]),bottom:Math.max(a[0],b[0])+1,left:Math.min(a[1],b[1]),right:Math.max(a[1],b[1])+1}}
+function renderSelection(){
+  rows.querySelector('.range-selection')?.remove();
+  if(!selection)return;
+  const {top,bottom,left,right}=selection,box=document.createElement('div');
+  box.className='range-selection';
+  box.style.cssText=`--top:${top};--bottom:${bottom};--left:${left};--right:${right}`;
+  rows.append(box);
+}
+function startSelection(e){
+  if(e.button!==0||e.target!==e.currentTarget)return;
+  e.preventDefault();wrap.focus({preventScroll:true});selectedBlock=null;selectedArrow=null;
+  const anchor=gridPoint(e),pointer=e.pointerId;
+  const update=point=>{selection=rangeBetween(anchor,point);renderSelection()};
+  document.querySelectorAll('.wave-block.selected').forEach(el=>el.classList.remove('selected'));
+  syncTools();renderArrows();update(anchor);
+  let last=e;
+  const move=ev=>{if(ev.pointerId===pointer){last=ev;update(gridPoint(ev))}};
+  const scroll=setInterval(()=>{
+    const box=wrap.getBoundingClientRect(),dx=last.clientX>box.right-22?24:last.clientX<box.left+labelSize()+12?-24:0,dy=last.clientY>box.bottom-22?22:last.clientY<box.top+45?-22:0;
+    if(dx||dy){wrap.scrollBy(dx,dy);update(gridPoint(last))}
+  },45);
+  const end=ev=>{if(ev.pointerId!==pointer)return;clearInterval(scroll);window.removeEventListener('pointermove',move);window.removeEventListener('pointerup',end);window.removeEventListener('pointercancel',end)};
+  window.addEventListener('pointermove',move);window.addEventListener('pointerup',end);window.addEventListener('pointercancel',end);
+}
+function cutBlock(block,left,right){
+  const lo=Math.max(left,block[1]),hi=Math.min(right,block[1]+block[2]);
+  return lo<hi?[block[0],lo,hi-lo,...block.slice(3)]:null;
+}
+function copyRange(lanes,items,range){
+  const {top,bottom,left,right}=range;
+  const blockRows=[];
+  for(let row=top;row<Math.min(bottom,lanes.length);row++){
+    for(const block of lanes[row].blocks){const copy=cutBlock(block,left,right);if(copy){copy[1]-=left;blockRows.push([row-top,copy])}}
+  }
+  const inRange=([row,col])=>row>=top&&row<bottom&&col>=left&&col<right;
+  const relative=([row,col])=>[row-top,col-left];
+  const edges=items.filter(a=>inRange(a.from)&&inRange(a.to)).map(a=>({...a,from:relative(a.from),to:relative(a.to)}));
+  return {blockRows,edges,width:right-left,height:bottom-top};
+}
+function ensureSignal(lanes,row){while(lanes.length<=row)lanes.push({name:`signal_${lanes.length+1}`,blocks:[]});return lanes[row]}
+function pasteRange(lanes,items,clip,top,left){
+  // Empty cells are transparent; paste only the waveform blocks and enclosed edges.
+  for(const [row,block] of clip.blockRows){const copy=[...block];placeBlock(ensureSignal(lanes,top+row).blocks,copy,left+block[1])}
+  for(const arrow of clip.edges){
+    const from=[top+arrow.from[0],left+arrow.from[1]],to=[top+arrow.to[0],left+arrow.to[1]];
+    if(items.some(a=>a.from[0]===from[0]&&a.from[1]===from[1]&&a.to[0]===to[0]&&a.to[1]===to[1]&&edgeToken(a)===edgeToken(arrow)&&a.label===arrow.label))continue;
+    ensureSignal(lanes,Math.max(from[0],to[0]));items.push({...arrow,from,to});
+  }
+}
+function copySelection(){
+  let range=selection;
+  if(selectedBlock){
+    const row=signals.findIndex(s=>s.blocks.includes(selectedBlock));
+    if(row>=0)range={top:row,bottom:row+1,left:selectedBlock[1],right:selectedBlock[1]+selectedBlock[2]};
+  }
+  if(!range)return false;
+  const clip=copyRange(signals,arrows,range);
+  if(!clip.blockRows.length&&!clip.edges.length){showToast('복사할 블록이나 연결선이 없습니다');return true}
+  clipboard=clip;showToast('선택 영역 복사됨');return true;
+}
+function pasteSelection(){
+  if(!clipboard)return false;
+  const anchor=selection||(selectedBlock&&{top:signals.findIndex(s=>s.blocks.includes(selectedBlock)),left:selectedBlock[1]});
+  if(!anchor||anchor.top<0)return false;
+  const {top,left}=anchor;selectedBlock=null;selectedArrow=null;
+  pasteRange(signals,arrows,clipboard,top,left);
+  selection={top,left,bottom:top+clipboard.height,right:left+clipboard.width};
+  gridRows=Math.max(gridRows,selection.bottom+2);gridCols=Math.max(gridCols,selection.right+2);
+  commit();render();showToast('선택 영역 붙여넣음');return true;
+}
 function blockLabel(block){const t=TYPES[block[0]],text=block[3];return text||`${t.label}${block[2]>1?` · ${block[2]}`:''}`}
-function markSelected(el,block){selectedBlock=block;selectedArrow=null;document.querySelectorAll('.wave-block').forEach(x=>x.classList.remove('selected'));el.classList.add('selected')}
+function markSelected(el,block){selectedBlock=block;selectedArrow=null;selection=null;renderSelection();syncTools();renderArrows();document.querySelectorAll('.wave-block').forEach(x=>x.classList.remove('selected'));el.classList.add('selected')}
 function beginEdit(el,block){if(el.querySelector('.block-edit'))return;markSelected(el,block);const label=el.querySelector('.block-label'),input=document.createElement('input');input.className='block-edit';input.value=block[3]||'';input.setAttribute('aria-label','블록 텍스트');label.replaceWith(input);el.draggable=false;let cancelled=false;input.onkeydown=e=>{if(e.key==='Enter')input.blur();if(e.key==='Escape'){cancelled=true;input.blur()}};input.onblur=()=>{el.draggable=true;if(!cancelled){block[3]=input.value.trim();commit()}render()};input.focus();input.select()}
 function updateDiscard(e){if(!dragged||(!e.clientX&&!e.clientY))return;const area=$('.timeline-wrap').getBoundingClientRect(),box=dragged.el.getBoundingClientRect(),left=e.clientX-dragged.offsetX,top=e.clientY-dragged.offsetY;const outsideX=Math.max(0,area.left-left)+Math.max(0,left+box.width-area.right),outsideY=Math.max(0,area.top-top)+Math.max(0,top+box.height-area.bottom);dragged.discard=outsideX>box.width/2||outsideY>box.height/2;dragged.el.classList.toggle('discarding',dragged.discard)}
-function arrowCoordinates([signal,cycle]){const row=rows.querySelector('.signal-row'),height=row?.getBoundingClientRect().height||84,label=parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--label'))||160;return[label+(cycle+.5)*cellSize(),(signal+.5)*height]}
-function arrowPoint(e){const row=rows.querySelector('.signal-row'),track=row?.querySelector('.track');if(!row||!track)return null;const rowBox=rows.getBoundingClientRect(),trackBox=track.getBoundingClientRect(),height=row.getBoundingClientRect().height||84,signal=Math.max(0,Math.min(signals.length-1,Math.floor((e.clientY-rowBox.top)/height))),cycle=Math.max(0,Math.min(cycles()-1,Math.floor((e.clientX-trackBox.left)/cellSize())));return[signal,cycle]}
-function arrowPath(from,to){const [x1,y1]=arrowCoordinates(from),[x2,y2]=arrowCoordinates(to),bend=(x1+x2)/2;return`M ${x1} ${y1} C ${bend} ${y1}, ${bend} ${y2}, ${x2} ${y2}`}
+function arrowCoordinates([signal,cycle]){const row=rows.querySelector('.signal-row'),height=row?.getBoundingClientRect().height||84,label=labelSize();return[label+(cycle+.5)*cellSize(),(signal+.5)*height]}
+function arrowPoint(e){return gridPoint(e)}
+function arrowPath(from,to,style){
+  const [x1,y1]=arrowCoordinates(from),[x2,y2]=arrowCoordinates(to),dx=x2-x1,mid=x1+dx/2;
+  const start=`M ${x1} ${y1}`,end=`L ${x2} ${y2}`;
+  switch(style){
+    case 'straight':return `${start} ${end}`;
+    case 'horizontal':return `${start} H ${x2} ${end}`;
+    case 'vertical':return `${start} V ${y2} ${end}`;
+    case 'step':return `${start} H ${mid} V ${y2} ${end}`;
+    case 'enter':return `${start} C ${x1+.7*dx} ${y1}, ${x2} ${y2}, ${x2} ${y2}`;
+    case 'exit':return `${start} C ${x1} ${y1}, ${x1+.3*dx} ${y2}, ${x2} ${y2}`;
+    default:return `${start} C ${x1+.7*dx} ${y1}, ${x1+.3*dx} ${y2}, ${x2} ${y2}`;
+  }
+}
 function editArrow(arrow){const [x1,y1]=arrowCoordinates(arrow.from),[x2,y2]=arrowCoordinates(arrow.to),input=document.createElement('input');input.className='arrow-edit';input.value=arrow.label||'';input.setAttribute('aria-label','화살표 텍스트');input.style.left=`${(x1+x2)/2}px`;input.style.top=`${(y1+y2)/2}px`;input.onkeydown=e=>{if(e.key==='Enter')input.blur();if(e.key==='Escape'){input.value=arrow.label||'';input.blur()}};input.onblur=()=>{arrow.label=input.value.trim();commit();render()};rows.append(input);input.focus();input.select()}
-function dragArrowEndpoint(arrow,edge,e){e.preventDefault();e.stopPropagation();selectedArrow=arrow;const move=ev=>{const point=arrowPoint(ev);if(point){arrow[edge]=point;renderArrows()}};const up=()=>{window.removeEventListener('pointermove',move);window.removeEventListener('pointerup',up);commit();render()};window.addEventListener('pointermove',move);window.addEventListener('pointerup',up)}
-function renderArrows(){rows.querySelectorAll('.arrow-layer,.arrow-edit').forEach(x=>x.remove());if(!arrows.length&&!drawingArrow)return;const svg=document.createElementNS('http://www.w3.org/2000/svg','svg'),row=rows.querySelector('.signal-row'),height=(row?.getBoundingClientRect().height||84)*signals.length,label=parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--label'))||160;svg.classList.add('arrow-layer');svg.setAttribute('width',label+cycles()*cellSize());svg.setAttribute('height',height);svg.setAttribute('viewBox',`0 0 ${label+cycles()*cellSize()} ${height}`);svg.innerHTML='<defs><marker id="arrowHead" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 Z"></path></marker></defs>';[...arrows,...(drawingArrow?[drawingArrow]:[])].forEach(arrow=>{const path=document.createElementNS('http://www.w3.org/2000/svg','path'),selected=arrow===selectedArrow;path.setAttribute('d',arrowPath(arrow.from,arrow.to));path.setAttribute('class','diagram-arrow'+(selected?' selected':'')+(arrow===drawingArrow?' preview':''));path.setAttribute('marker-end','url(#arrowHead)');path.onclick=e=>{e.stopPropagation();selectedBlock=null;selectedArrow=arrow;renderArrows()};path.ondblclick=e=>{e.stopPropagation();editArrow(arrow)};svg.append(path);if(arrow.label){const [x1,y1]=arrowCoordinates(arrow.from),[x2,y2]=arrowCoordinates(arrow.to),text=document.createElementNS('http://www.w3.org/2000/svg','text');text.setAttribute('x',(x1+x2)/2);text.setAttribute('y',(y1+y2)/2-8);text.setAttribute('class','arrow-label');text.textContent=arrow.label;svg.append(text)}if(selected){for(const edge of ['from','to']){const [x,y]=arrowCoordinates(arrow[edge]),handle=document.createElementNS('http://www.w3.org/2000/svg','circle');handle.setAttribute('cx',x);handle.setAttribute('cy',y);handle.setAttribute('r',6);handle.setAttribute('class','arrow-handle');handle.onpointerdown=e=>dragArrowEndpoint(arrow,edge,e);svg.append(handle)}}});rows.append(svg)}
-function startArrow(signal,e){if(!arrowMode)return;const from=[signal,Math.max(0,Math.min(cycles()-1,cycleAt(e.currentTarget,e)))];e.preventDefault();drawingArrow={from,to:[...from],label:''};renderArrows();const move=ev=>{const point=arrowPoint(ev);if(point){drawingArrow.to=point;renderArrows()}},up=()=>{window.removeEventListener('pointermove',move);window.removeEventListener('pointerup',up);const arrow=drawingArrow;drawingArrow=null;if(arrow&&(arrow.from[0]!==arrow.to[0]||arrow.from[1]!==arrow.to[1])){arrows.push(arrow);selectedArrow=arrow;commit()}render()};window.addEventListener('pointermove',move);window.addEventListener('pointerup',up)}
+function dragArrowEndpoint(arrow,edge,e){e.preventDefault();e.stopPropagation();selectedArrow=arrow;const move=ev=>{const point=arrowPoint(ev);if(point){arrow[edge]=point;renderArrows()}};const up=()=>{window.removeEventListener('pointermove',move);window.removeEventListener('pointerup',up);window.removeEventListener('pointercancel',up);ensureSignal(signals,Math.max(arrow.from[0],arrow.to[0]));commit();render()};window.addEventListener('pointermove',move);window.addEventListener('pointerup',up);window.addEventListener('pointercancel',up)}
+function renderArrows(){rows.querySelectorAll('.arrow-layer,.arrow-edit').forEach(x=>x.remove());if(!arrows.length&&!drawingArrow)return;const svg=document.createElementNS('http://www.w3.org/2000/svg','svg'),row=rows.querySelector('.signal-row'),height=(row?.getBoundingClientRect().height||84)*Math.max(signals.length,...(drawingArrow?[drawingArrow.from[0]+1,drawingArrow.to[0]+1]:[]),1),label=labelSize();svg.classList.add('arrow-layer');svg.setAttribute('width',label+cycles()*cellSize());svg.setAttribute('height',height);svg.setAttribute('viewBox',`0 0 ${label+cycles()*cellSize()} ${height}`);svg.innerHTML='<defs><marker id="arrowHead" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto-start-reverse"><path d="M0,0 L8,4 L0,8 Z"></path></marker></defs>';[...arrows,...(drawingArrow?[drawingArrow]:[])].forEach(arrow=>{const path=document.createElementNS('http://www.w3.org/2000/svg','path'),selected=arrow===selectedArrow;path.setAttribute('d',arrowPath(arrow.from,arrow.to,arrow.style));path.setAttribute('class','diagram-arrow'+(selected?' selected':'')+(arrow===drawingArrow?' preview':''));if(arrow.heads!=='none')path.setAttribute('marker-end','url(#arrowHead)');if(arrow.heads==='both')path.setAttribute('marker-start','url(#arrowHead)');path.onclick=e=>{e.stopPropagation();selectedBlock=null;selectedArrow=arrow;selection=null;document.querySelectorAll('.wave-block.selected').forEach(el=>el.classList.remove('selected'));renderSelection();syncTools();renderArrows()};path.ondblclick=e=>{e.stopPropagation();editArrow(arrow)};svg.append(path);if(arrow.label){const [x1,y1]=arrowCoordinates(arrow.from),[x2,y2]=arrowCoordinates(arrow.to),text=document.createElementNS('http://www.w3.org/2000/svg','text');text.setAttribute('x',(x1+x2)/2);text.setAttribute('y',(y1+y2)/2-8);text.setAttribute('class','arrow-label');text.textContent=arrow.label;svg.append(text)}if(selected){for(const edge of ['from','to']){const [x,y]=arrowCoordinates(arrow[edge]),handle=document.createElementNS('http://www.w3.org/2000/svg','circle');handle.setAttribute('cx',x);handle.setAttribute('cy',y);handle.setAttribute('r',6);handle.setAttribute('class','arrow-handle');handle.onpointerdown=e=>dragArrowEndpoint(arrow,edge,e);svg.append(handle)}}});rows.append(svg)}
+function startArrow(e){if(!arrowMode)return;if(e.button!==0)return;const from=gridPoint(e);e.preventDefault();selection=null;renderSelection();drawingArrow={from,to:[...from],label:'',style:$('#arrowStyle').value,heads:$('#arrowHeads').value};renderArrows();const move=ev=>{const point=arrowPoint(ev);if(point){drawingArrow.to=point;renderArrows()}},up=()=>{window.removeEventListener('pointermove',move);window.removeEventListener('pointerup',up);window.removeEventListener('pointercancel',cancel);const arrow=drawingArrow;drawingArrow=null;if(arrow&&(arrow.from[0]!==arrow.to[0]||arrow.from[1]!==arrow.to[1])){ensureSignal(signals,Math.max(arrow.from[0],arrow.to[0]));arrows.push(arrow);selectedArrow=arrow;commit()}render()},cancel=()=>{drawingArrow=null;up()};window.addEventListener('pointermove',move);window.addEventListener('pointerup',up);window.addEventListener('pointercancel',cancel)}
 function toggleArrowMode(){arrowMode=!arrowMode;selectedBlock=null;$('#arrowBtn').classList.toggle('active',arrowMode);$('#arrowBtn').setAttribute('aria-pressed',arrowMode);rows.classList.toggle('arrow-mode',arrowMode)}
 function render(){
   rows.innerHTML='';
   signals.forEach((signal,si)=>{const row=document.createElement('div');row.className='signal-row';row.innerHTML=`<div class="signal-meta"><span class="drag-handle">⠿</span><input class="signal-name" value="${escapeHtml(signal.name)}" aria-label="신호 이름"></div><div class="track"></div>`;
     const input=row.querySelector('input'),track=row.querySelector('.track');input.oninput=e=>{signals[si].name=e.target.value;scheduleOutput()};input.onchange=commit;
-    signal.blocks.forEach(block=>{const [type,start,duration]=block,t=TYPES[type],el=document.createElement('div');el.className='wave-block'+(selectedBlock===block?' selected':'');el.draggable=true;el.style.cssText=`--block:${t.color};--start:${start};--duration:${duration}`;el.innerHTML=`<i class="resize resize-left" role="button" aria-label="블록 왼쪽 길이 조절"></i><span class="block-label">${escapeHtml(blockLabel(block))}</span><i class="resize resize-right" role="button" aria-label="블록 오른쪽 길이 조절"></i>`;
+    signal.blocks.forEach(block=>{const [type,start,duration,,color]=block,t=TYPES[type],el=document.createElement('div');el.className='wave-block'+(selectedBlock===block?' selected':'');el.draggable=true;const dataSkin=type==='data'?(DATA_COLORS[color]||DATA_COLORS['=']):null;el.style.cssText=`--block:${dataSkin?.[1]||t.color};--start:${start};--duration:${duration}`;if(dataSkin)el.style.setProperty('--data-fill',dataSkin[2]);el.innerHTML=`<i class="resize resize-left" role="button" aria-label="블록 왼쪽 길이 조절"></i><span class="block-label">${escapeHtml(blockLabel(block))}</span><i class="resize resize-right" role="button" aria-label="블록 오른쪽 길이 조절"></i>`;
       el.onclick=e=>{e.stopPropagation();markSelected(el,block)};el.ondblclick=e=>{e.stopPropagation();beginEdit(el,block)};
       el.ondragstart=e=>{markSelected(el,block);dragged={block,el,offsetX:e.offsetX,offsetY:e.offsetY,discard:false};el.classList.add('dragging');e.dataTransfer.effectAllowed='move'};el.ondrag=updateDiscard;el.ondragend=()=>{const current=dragged;dragged=null;if(current?.discard)removeBlock(current.block);else{el.classList.remove('dragging','discarding')}};
       el.querySelectorAll('.resize').forEach(handle=>handle.onpointerdown=e=>{e.preventDefault();e.stopPropagation();markSelected(el,block);const startX=e.clientX,baseStart=block[1],baseDuration=block[2],edge=handle.classList.contains('resize-left')?'left':'right',step=cellSize();el.draggable=false;const move=ev=>{const [nextStart,nextDuration]=resizeBlock(baseStart,baseDuration,ev.clientX-startX,edge,step);if(nextStart!==block[1]||nextDuration!==block[2]){block[1]=nextStart;block[2]=nextDuration;el.style.setProperty('--start',nextStart);el.style.setProperty('--duration',nextDuration);el.querySelector('.block-label').textContent=blockLabel(block);layout();scheduleOutput()}};const up=()=>{window.removeEventListener('pointermove',move);window.removeEventListener('pointerup',up);el.draggable=true;placeBlock(signal.blocks,block,block[1],block[2]);commit();render()};window.addEventListener('pointermove',move);window.addEventListener('pointerup',up)});track.append(el)});
-    track.ondragover=e=>{e.preventDefault();track.classList.add('drag-over');const next=expandedCycleCount(cycles(),cycleAt(track,e));if(next>cycleCount){cycleCount=next;layout();scheduleOutput();const wrap=$('.timeline-wrap');wrap.scrollLeft=wrap.scrollWidth}if(dragged){dragged.discard=false;dragged.el.classList.remove('discarding')}};track.ondragleave=()=>track.classList.remove('drag-over');track.ondrop=e=>{e.preventDefault();track.classList.remove('drag-over');const type=e.dataTransfer.getData('type'),start=cycleAt(track,e);if(type){const block=[type,start,1,''];placeBlock(signal.blocks,block,start,1);selectedBlock=block}else if(dragged){const moving=dragged.block,from=signals.find(s=>s.blocks.includes(moving));from.blocks.splice(from.blocks.indexOf(moving),1);placeBlock(signal.blocks,moving,start,moving[2]);selectedBlock=moving;dragged=null}commit();render()};
-    track.onpointerdown=e=>startArrow(si,e);track.onclick=e=>{if(arrowMode)return;if(e.target===track){const block=[selected,cycleAt(track,e),1,''];placeBlock(signal.blocks,block,block[1],1);selectedBlock=block;commit();render()}};rows.append(row)});
-  $('#signalCount').textContent=`${signals.length} signals · ${cycles()} cycles`;layout();historyButtons();$('#removeCycle').disabled=cycles()<=Math.max(MIN_CYCLES,contentCycles());$('#arrowBtn').classList.toggle('active',arrowMode);$('#arrowBtn').setAttribute('aria-pressed',arrowMode);rows.classList.toggle('arrow-mode',arrowMode);renderArrows();output();
+    bindTrack(track);rows.append(row)});
+  const blank=document.createElement('div');
+  blank.className='track blank-track';bindTrack(blank);rows.append(blank);
+  $('#signalCount').textContent=`${signals.length} signals · ${cycles()} cycles`;layout();historyButtons();$('#removeCycle').disabled=cycles()<=Math.max(MIN_CYCLES,contentCycles());$('#arrowBtn').classList.toggle('active',arrowMode);$('#arrowBtn').setAttribute('aria-pressed',arrowMode);rows.classList.toggle('arrow-mode',arrowMode);renderArrows();renderSelection();syncTools();output();
 }
-function buildSource(signalData,arrowData,count){const nodeChars='abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ',nodes=signalData.map(()=>Array(count).fill('.')),pointIds=new Map(),edges=[];const idFor=point=>{const [signal,cycle]=point;if(!nodes[signal]||cycle<0||cycle>=count)return null;const key=`${signal}:${cycle}`;if(!pointIds.has(key)){const id=nodeChars[pointIds.size];if(!id)return null;pointIds.set(key,id);nodes[signal][cycle]=id}return pointIds.get(key)};for(const arrow of arrowData){const from=idFor(arrow.from),to=idFor(arrow.to);if(from&&to)edges.push(`${from}~>${to}${arrow.label?` ${arrow.label}`:''}`)}const signal=signalData.map((s,si)=>{const wave=Array(count).fill('z'),data=[];for(const [type,start,duration,text] of [...s.blocks].sort((a,b)=>a[1]-b[1])){const t=TYPES[type];wave[start]=t.wave;for(let i=1;i<duration&&start+i<count;i++)wave[start+i]='.';if(t.hasData)data.push(text||'data')}const node=nodes[si].join('');return{name:s.name,wave:wave.join(''),...(data.length?{data}:{}),...(nodes[si].some(x=>x!=='.')?{node}:{})}});return{head:{tick:0},signal,...(edges.length?{edge:edges}:{})}}
+function bindTrack(track){
+  track.onpointerdown=e=>{if(arrowMode)startArrow(e);else startSelection(e)};
+  track.ondragover=e=>{
+    e.preventDefault();track.classList.add('drag-over');
+    if(dragged){dragged.discard=false;dragged.el.classList.remove('discarding')}
+  };
+  track.ondragleave=()=>track.classList.remove('drag-over');
+  track.ondrop=e=>{
+    e.preventDefault();track.classList.remove('drag-over');
+    const type=e.dataTransfer.getData('type'),[row,start]=gridPoint(e);
+    if(!Object.hasOwn(TYPES,type)&&!dragged)return;
+    const signal=ensureSignal(signals,row);selection=null;selectedArrow=null;
+    if(Object.hasOwn(TYPES,type)){
+      const block=[type,start,1,''];if(type==='data')block.push(dataColor);
+      placeBlock(signal.blocks,block,start,1);selectedBlock=block;
+    }else{
+      const moving=dragged.block,from=signals.find(s=>s.blocks.includes(moving));
+      if(!from)return;
+      from.blocks.splice(from.blocks.indexOf(moving),1);placeBlock(signal.blocks,moving,start,moving[2]);selectedBlock=moving;dragged=null;
+    }
+    commit();render();
+  };
+}
+function buildSource(signalData,arrowData,count){const nodeChars='abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ',nodes=signalData.map(()=>Array(count).fill('.')),pointIds=new Map(),edges=[];const idFor=point=>{const [signal,cycle]=point;if(!nodes[signal]||cycle<0||cycle>=count)return null;const key=`${signal}:${cycle}`;if(!pointIds.has(key)){const id=nodeChars[pointIds.size];if(!id)return null;pointIds.set(key,id);nodes[signal][cycle]=id}return pointIds.get(key)};for(const arrow of arrowData){const from=idFor(arrow.from),to=idFor(arrow.to);if(from&&to)edges.push(`${from}${edgeToken(arrow)}${to}${arrow.label?` ${arrow.label}`:''}`)}const signal=signalData.map((s,si)=>{const wave=Array(count).fill('z'),data=[];for(const [type,start,duration,text,color] of [...s.blocks].sort((a,b)=>a[1]-b[1])){const t=TYPES[type];wave[start]=t.hasData&&Object.hasOwn(DATA_COLORS,color)?color:t.wave;for(let i=1;i<duration&&start+i<count;i++)wave[start+i]='.';if(t.hasData)data.push(text||'data')}const node=nodes[si].join('');return{name:s.name,wave:wave.join(''),...(data.length?{data}:{}),...(nodes[si].some(x=>x!=='.')?{node}:{})}});return{head:{tick:0},signal,...(edges.length?{edge:edges}:{})}}
 function source(){return buildSource(signals,arrows,cycles())}
-function output(){const value=source();json=JSON.stringify(value,null,2);renderDiagram(value);renderPopout(value)}
+function output(){const value=source();json=JSON.stringify(value,null,2);renderDiagram(value);renderPopout()}
 function scheduleOutput(){if(outputFrame)return;const raf=window.requestAnimationFrame||((fn)=>{fn();return 0});outputFrame=raf(()=>{outputFrame=0;output()})}
 function renderDiagram(value){const target=$('#diagram');target.innerHTML='<div id="WaveDrom_Display_0"></div>';if(!window.WaveDrom){target.textContent='WaveDrom을 불러오지 못했습니다. 인터넷 연결을 확인하세요.';return}window.WaveDrom.RenderWaveForm(0,value,'WaveDrom_Display_');const svg=target.querySelector('svg');if(svg){svg.setAttribute('role','img');svg.setAttribute('aria-label','WaveDrom 타이밍 다이어그램')}}
-function popoutDocument(){return '<!doctype html><html><head><meta charset="utf-8"><base href="'+location.href+'"><title>WaveDrom Live</title><style>body{margin:0;background:#f8fafc;font:14px system-ui}header{position:sticky;top:0;padding:12px 18px;background:#0f172a;color:white;font-weight:700}main{padding:24px;overflow:auto}svg{background:white;border:1px solid #e2e8f0;border-radius:10px}</style><script src="vendor/default.js"></script><script src="vendor/wavedrom.min.js"></script></head><body><header>WaveDrom Live · 편집 내용이 자동 반영됩니다</header><main><div id="Popout_0"></div></main></body></html>'}
-function openPopout(){if(diagramWindow&&!diagramWindow.closed){diagramWindow.focus();return}diagramWindow=window.open('','waveCanvasDiagram','popup=yes,width=1200,height=760');if(!diagramWindow){showToast('팝업 차단을 해제해주세요');return}const d=diagramWindow.document;d.open();d.write(popoutDocument());d.close();$('#inBtn').disabled=false;renderPopout(source())}
-function renderPopout(value){if(!diagramWindow||diagramWindow.closed){diagramWindow=null;$('#inBtn').disabled=true;return}if(diagramWindow.WaveDrom&&diagramWindow.WaveSkin&&diagramWindow.document.getElementById('Popout_0')){diagramWindow.WaveDrom.RenderWaveForm(0,value,'Popout_')}else{clearTimeout(popoutTimer);popoutTimer=setTimeout(()=>renderPopout(value),150)}}
-function closePopout(){if(diagramWindow&&!diagramWindow.closed)diagramWindow.close();diagramWindow=null;$('#inBtn').disabled=true;$('#diagram').scrollIntoView({behavior:'smooth',block:'start'})}
+function popoutDocument(){return '<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>WaveDrom Live</title><style>body{margin:0;background:#f8fafc;font:14px system-ui}header{position:sticky;top:0;padding:12px 18px;background:#0f172a;color:white;font-weight:700}main{padding:24px;overflow:auto}svg{background:white;border:1px solid #e2e8f0;border-radius:10px}</style></head><body><header>WaveDrom Live · 편집 내용이 자동 반영됩니다</header><main><div id="Popout_0"></div></main></body></html>'}
+function openPopout(){if(diagramWindow&&!diagramWindow.closed){diagramWindow.focus();return}diagramWindow=window.open('','waveCanvasDiagram','popup=yes,width=1200,height=760');if(!diagramWindow){showToast('팝업 차단을 해제해주세요');return}const d=diagramWindow.document;d.open();d.write(popoutDocument());d.close();renderPopout()}
+function renderPopout(){
+  if(!diagramWindow||diagramWindow.closed){diagramWindow=null;return}
+  const target=diagramWindow.document.getElementById('Popout_0'),svg=$('#diagram svg');
+  if(target)target.replaceChildren(...(svg?[target.ownerDocument.importNode(svg,true)]:[]));
+}
 function escapeHtml(s){return s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function showToast(text){const t=$('#toast');t.textContent=text;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),1400)}
 function download(name,blob){const a=document.createElement('a'),url=URL.createObjectURL(blob);a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
@@ -79,7 +243,15 @@ function svgText(){const svg=$('#diagram svg');if(!svg){showToast('내보낼 SVG
 function exportJson(){download('wave-canvas.json',new Blob([json],{type:'application/json'}))}
 function exportSvg(){const text=svgText();if(text)download('wave-canvas.svg',new Blob([text],{type:'image/svg+xml'}))}
 function exportPng(){const text=svgText(),svg=$('#diagram svg');if(!text||!svg)return;const rect=svg.getBoundingClientRect(),width=Math.ceil(rect.width||Number(svg.getAttribute('width'))||800),height=Math.ceil(rect.height||Number(svg.getAttribute('height'))||400),canvas=document.createElement('canvas'),ctx=canvas.getContext('2d'),image=new Image(),url=URL.createObjectURL(new Blob([text],{type:'image/svg+xml'}));canvas.width=width*2;canvas.height=height*2;image.onload=()=>{ctx.scale(2,2);ctx.fillStyle='#fff';ctx.fillRect(0,0,width,height);ctx.drawImage(image,0,0,width,height);URL.revokeObjectURL(url);canvas.toBlob(blob=>blob&&download('wave-canvas.png',blob),'image/png')};image.onerror=()=>{URL.revokeObjectURL(url);showToast('PNG 생성에 실패했습니다')};image.src=url}
-$('#addSignal').onclick=()=>{signals.push({name:`signal_${signals.length+1}`,blocks:[]});commit();render()};$('#arrowBtn').onclick=toggleArrowMode;$('#removeCycle').onclick=removeCycle;$('#addCycle').onclick=addCycle;$('#resetBtn').onclick=restoreExample;$('#clearBtn').onclick=clearAll;$('#undoBtn').onclick=undo;$('#redoBtn').onclick=redo;$('#outBtn').onclick=openPopout;$('#inBtn').onclick=closePopout;$('#jsonBtn').onclick=exportJson;$('#svgBtn').onclick=exportSvg;$('#pngBtn').onclick=exportPng;
-document.addEventListener('keydown',e=>{if((e.key==='Delete'||e.key==='Backspace')&&!/INPUT|TEXTAREA/.test(e.target.tagName)){if(selectedArrow){e.preventDefault();removeArrow(selectedArrow)}else if(selectedBlock){e.preventDefault();removeBlock(selectedBlock)}}});
+$('#addSignal').onclick=()=>{signals.push({name:`signal_${signals.length+1}`,blocks:[]});commit();render()};$('#arrowBtn').onclick=toggleArrowMode;$('#removeCycle').onclick=removeCycle;$('#addCycle').onclick=addCycle;$('#resetBtn').onclick=restoreExample;$('#clearBtn').onclick=clearAll;$('#undoBtn').onclick=undo;$('#redoBtn').onclick=redo;$('#outBtn').onclick=openPopout;$('#jsonBtn').onclick=exportJson;$('#svgBtn').onclick=exportSvg;$('#pngBtn').onclick=exportPng;
+document.addEventListener('keydown',e=>{
+  if(/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)||e.target.isContentEditable)return;
+  if(e.ctrlKey||e.metaKey){
+    const key=e.key.toLowerCase();
+    if((key==='c'&&copySelection())||(key==='v'&&pasteSelection()))e.preventDefault();
+    return;
+  }
+  if(e.key==='Escape'&&selection){selection=null;renderSelection();return}
+  if(e.key==='Delete'||e.key==='Backspace'){if(selectedArrow){e.preventDefault();removeArrow(selectedArrow)}else if(selectedBlock){e.preventDefault();removeBlock(selectedBlock)}}});
 function setZoom(delta){zoom=Math.max(.75,Math.min(1.5,zoom+delta));document.documentElement.style.setProperty('--cell',`${72*zoom}px`);$('#zoomLabel').textContent=`${Math.round(zoom*100)}%`;layout();renderArrows()}
-$('#zoomIn').onclick=()=>setZoom(.25);$('#zoomOut').onclick=()=>setZoom(-.25);window.WaveCanvas={cycles,contentCycles,source,buildSource,resizeBlock,resizeDuration,expandedCycleCount,placeBlock,addCycle,removeCycle,undo,redo,clearAll,restoreExample,popoutDocument,removeBlock,removeArrow,svgText};render();
+$('#zoomIn').onclick=()=>setZoom(.25);$('#zoomOut').onclick=()=>setZoom(-.25);window.WaveCanvas={cycles,contentCycles,source,buildSource,resizeBlock,resizeDuration,expandedCycleCount,placeBlock,addCycle,removeCycle,undo,redo,clearAll,restoreExample,popoutDocument,removeBlock,removeArrow,svgText,copyRange,pasteRange,edgeToken};render();

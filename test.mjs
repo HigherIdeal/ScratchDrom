@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 
+globalThis.getComputedStyle=()=>({getPropertyValue:()=>''});
+
 class Element {
   constructor(){this.style={setProperty(){}};this.classList={add(){},remove(){},toggle(){},contains(){return false}};this.children=[];this.dataset={};this.innerHTML=''}
   append(child){this.children.push(child)}
   setAttribute(){}
+  remove(){}
   querySelector(selector){return selector==='svg'?null:new Element()}
   querySelectorAll(selector){return selector==='.resize'?[new Element(),new Element()]:[]}
 }
@@ -53,10 +56,11 @@ const arrowSource=window.WaveCanvas.buildSource(
 assert.equal(arrowSource.signal[0].node,'.a..');
 assert.equal(arrowSource.signal[1].node,'..b.');
 assert.deepEqual(arrowSource.edge,['a~>b response']);
-assert.match(elements.get('#timeline').innerHTML,/>12<\/span>$/);
+assert.match(elements.get('#timeline').innerHTML,/>12<\/span>/);
 assert.equal(elements.get('#palette').children.length,10);
 assert.match(html,/id="undoBtn"/);
-assert.match(html,/id="outBtn"/);
+assert.match(html,/id="outBtn">새 창에서 보기/);
+assert.doesNotMatch(html,/id="inBtn"/);
 assert.match(html,/id="pngBtn"/);
 assert.match(html,/id="addCycle"/);
 assert.match(html,/id="removeCycle"/);
@@ -67,7 +71,7 @@ assert.match(app,/className='block-edit'/);
 assert.match(app,/classList\.toggle\('discarding'/);
 assert.match(app,/function exportPng/);
 assert.match(window.WaveCanvas.popoutDocument(),/id="Popout_0"/);
-assert.match(window.WaveCanvas.popoutDocument(),/vendor\/wavedrom\.min\.js/);
+assert.match(app,/target\.ownerDocument\.importNode\(svg,true\)/);
 window.WaveCanvas.addCycle();
 assert.equal(window.WaveCanvas.cycles(),13);
 window.WaveCanvas.removeCycle();
@@ -86,4 +90,20 @@ window.WaveCanvas.undo();
 const lane=[['high',0,4,'H'],['low',6,2,'L']],inserted=['data',2,1,'X'];
 window.WaveCanvas.placeBlock(lane,inserted,2,1);
 assert.deepEqual(lane,[['high',0,2,'H'],['data',2,1,'X'],['high',3,1,''],['low',6,2,'L']]);
-console.log('WaveDrom render call: ok');
+const {copyRange,pasteRange,edgeToken,buildSource}=window.WaveCanvas;
+const original=[{name:'bus',blocks:[['data',1,4,'CAFE','7']]},{name:'ack',blocks:[['high',3,1,'']]}];
+const edges=[{from:[0,2],to:[1,3],label:'delay',style:'step',heads:'both'},
+  {from:[0,1],to:[1,3],label:'outside'}];
+const clip=copyRange(original,edges,{top:0,bottom:2,left:2,right:4});
+assert.deepEqual(clip.blockRows,[[0,['data',0,2,'CAFE','7']],[1,['high',1,1,'']]]);
+assert.equal(clip.edges.length,1);
+pasteRange(original,edges,clip,2,6);
+assert.deepEqual(original[2].blocks,[['data',6,2,'CAFE','7']]);
+assert.deepEqual(original[3].blocks,[['high',7,1,'']]);
+assert.deepEqual(edges[2].from,[2,6]);
+assert.equal(edgeToken(edges[2]),'<-|->');
+assert.equal(edgeToken({style:'vertical',heads:'none'}),'|-');
+assert.equal(buildSource(original,edges,8).signal[2].wave,'zzzzzz7.');
+assert.deepEqual(buildSource(original,edges,8).signal[2].data,['CAFE']);
+assert.deepEqual(buildSource(original,edges,8).edge,['a<-|->b delay','c~>b outside','d<-|->e delay']);
+console.log('WaveDrom render, bus colors, edge styles, and range paste: ok');

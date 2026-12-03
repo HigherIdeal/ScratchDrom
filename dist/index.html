@@ -24,23 +24,25 @@
       <aside class="palette" aria-label="블록 팔레트">
         <div class="panel-title"><span>블록</span><small>끌어서 배치</small></div>
         <div class="palette-grid" id="palette"></div>
+        <label class="palette-control">Data 색상 <select id="dataColor" aria-label="Data 색상"></select></label>
       </aside>
 
       <div class="editor">
         <div class="editor-toolbar">
           <div><strong>Timing diagram</strong><span id="signalCount">3 signals</span></div>
-          <div class="editor-actions"><button class="ghost" id="arrowBtn" aria-pressed="false">↗ 화살표</button><div class="cycle-controls"><button class="ghost" id="removeCycle">− cycle</button><button class="ghost" id="addCycle">＋ cycle</button></div><div class="zoom"><button id="zoomOut" aria-label="축소">−</button><span id="zoomLabel">100%</span><button id="zoomIn" aria-label="확대">+</button></div></div>
+          <div class="editor-actions"><button class="ghost" id="arrowBtn" aria-pressed="false">↗ 화살표</button><select id="arrowStyle" aria-label="화살표 경로"></select><select id="arrowHeads" aria-label="화살표 방향"><option value="end">단방향</option><option value="both">양방향</option><option value="none">연결선</option></select><div class="cycle-controls"><button class="ghost" id="removeCycle">− cycle</button><button class="ghost" id="addCycle">＋ cycle</button></div><div class="zoom"><button id="zoomOut" aria-label="축소">−</button><span id="zoomLabel">100%</span><button id="zoomIn" aria-label="확대">+</button></div></div>
         </div>
-        <div class="timeline-wrap">
+        <div class="timeline-wrap" tabindex="0" aria-label="파형 편집 격자">
           <div class="timeline" id="timeline"></div>
           <div class="rows" id="rows"></div>
         </div>
+        <p class="grid-hint">빈 격자를 드래그해 범위 선택 · Ctrl+C / Ctrl+V · 블록은 팔레트에서 끌어서 배치</p>
         <button class="add-signal" id="addSignal">＋ 신호 추가</button>
       </div>
     </section>
 
     <section class="diagram-panel" aria-labelledby="diagramTitle">
-      <div class="diagram-head"><div><span class="live-dot"></span><strong id="diagramTitle">WaveDrom SVG</strong></div><div class="diagram-actions"><span>실시간</span><button class="ghost" id="jsonBtn">JSON</button><button class="ghost" id="svgBtn">SVG</button><button class="ghost" id="pngBtn">PNG</button><button class="ghost" id="outBtn">OUT</button><button class="ghost" id="inBtn" disabled>IN</button></div></div>
+      <div class="diagram-head"><div><span class="live-dot"></span><strong id="diagramTitle">WaveDrom SVG</strong></div><div class="diagram-actions"><span>실시간</span><button class="ghost" id="jsonBtn">JSON</button><button class="ghost" id="svgBtn">SVG</button><button class="ghost" id="pngBtn">PNG</button><button class="ghost" id="outBtn">새 창에서 보기</button></div></div>
       <div class="diagram-scroll"><div id="diagram"></div></div>
     </section>
   </main>
