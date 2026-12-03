@@ -1,8 +1,11 @@
 const path = require('node:path');
 const {app, BrowserWindow, shell} = require('electron');
+const icon = path.join(__dirname, '..', 'dist', 'icon.png');
+app.setName('ScratchDrom');
 
 function createWindow() {
   const window = new BrowserWindow({
+    icon,
     width: 1500,
     height: 960,
     minWidth: 900,
@@ -22,6 +25,7 @@ function createWindow() {
       return {
         action: 'allow',
         overrideBrowserWindowOptions: {
+          icon,
           width: 1200,
           height: 760,
           autoHideMenuBar: true,

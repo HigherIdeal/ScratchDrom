@@ -4,13 +4,14 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#0f172a">
-  <title>Wave Canvas</title>
+  <title>ScratchDrom</title>
   <meta name="description" content="블록으로 빠르게 만드는 WaveDrom 신호 캔버스">
+  <link rel="icon" type="image/svg+xml" href="icon.svg">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
   <header>
-    <a class="brand" href="#" aria-label="Wave Canvas 홈"><span class="brand-mark">W</span><span>Wave Canvas</span></a>
+    <a class="brand" href="#" aria-label="ScratchDrom 홈"><img class="brand-mark" src="icon.svg" alt=""><span>ScratchDrom</span></a>
     <div class="header-actions">
       <button class="ghost icon-btn" id="undoBtn" title="되돌리기" aria-label="되돌리기">↶</button>
       <button class="ghost icon-btn" id="redoBtn" title="앞으로가기" aria-label="앞으로가기">↷</button>
@@ -36,7 +37,7 @@
           <div class="timeline" id="timeline"></div>
           <div class="rows" id="rows"></div>
         </div>
-        <p class="grid-hint">빈 격자를 드래그해 범위 선택 · Ctrl+C / Ctrl+V · 블록은 팔레트에서 끌어서 배치</p>
+        <p class="grid-hint">빈 격자를 드래그해 범위 선택 · Ctrl+C / Ctrl+V · Delete · 블록은 팔레트에서 끌어서 배치</p>
         <button class="add-signal" id="addSignal">＋ 신호 추가</button>
       </div>
     </section>

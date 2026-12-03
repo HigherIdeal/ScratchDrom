@@ -107,3 +107,24 @@ assert.equal(buildSource(original,edges,8).signal[2].wave,'zzzzzz7.');
 assert.deepEqual(buildSource(original,edges,8).signal[2].data,['CAFE']);
 assert.deepEqual(buildSource(original,edges,8).edge,['a<-|->b delay','c~>b outside','d<-|->e delay']);
 console.log('WaveDrom render, bus colors, edge styles, and range paste: ok');
+
+const erasedLanes=[
+  {name:'bus',blocks:[['data',1,5,'DATA','7']]},
+  {name:'ack',blocks:[['high',2,2,''],['low',4,1,'']]},
+  {name:'untouched',blocks:[['pulse',2,2,'']]}
+];
+const crossing={from:[0,1],to:[1,3],label:'crossing'};
+const erasedEdges=[{from:[0,2],to:[1,3],label:'inside'},crossing];
+const erase={top:0,bottom:2,left:2,right:4};
+assert.equal(window.WaveCanvas.deleteRange(erasedLanes,erasedEdges,erase),true);
+assert.deepEqual(erasedLanes.map(s=>s.blocks),[
+  [['data',1,1,'DATA','7'],['data',4,2,'DATA','7']],
+  [['low',4,1,'']], [['pulse',2,2,'']]
+]);
+assert.deepEqual(erasedEdges,[crossing]);
+assert.equal(window.WaveCanvas.deleteRange(erasedLanes,erasedEdges,erase),false);
+assert.match(html,/<title>ScratchDrom<\/title>/);
+assert.match(html,/src="icon\.svg"/);
+assert.equal(pkg.build.productName,'ScratchDrom');
+assert.equal((await readFile(new URL(pkg.build.win.icon,import.meta.url))).readUInt16LE(2),1);
+console.log('ScratchDrom branding and range deletion: ok');

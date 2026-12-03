@@ -122,16 +122,40 @@ function cutBlock(block,left,right){
   const lo=Math.max(left,block[1]),hi=Math.min(right,block[1]+block[2]);
   return lo<hi?[block[0],lo,hi-lo,...block.slice(3)]:null;
 }
+function rangeContains({top,bottom,left,right},[row,col]){return row>=top&&row<bottom&&col>=left&&col<right}
+function edgeInRange(arrow,range){return rangeContains(range,arrow.from)&&rangeContains(range,arrow.to)}
 function copyRange(lanes,items,range){
   const {top,bottom,left,right}=range;
   const blockRows=[];
   for(let row=top;row<Math.min(bottom,lanes.length);row++){
     for(const block of lanes[row].blocks){const copy=cutBlock(block,left,right);if(copy){copy[1]-=left;blockRows.push([row-top,copy])}}
   }
-  const inRange=([row,col])=>row>=top&&row<bottom&&col>=left&&col<right;
   const relative=([row,col])=>[row-top,col-left];
-  const edges=items.filter(a=>inRange(a.from)&&inRange(a.to)).map(a=>({...a,from:relative(a.from),to:relative(a.to)}));
+  const edges=items.filter(a=>edgeInRange(a,range)).map(a=>({...a,from:relative(a.from),to:relative(a.to)}));
   return {blockRows,edges,width:right-left,height:bottom-top};
+}
+function deleteRange(lanes,items,range){
+  const {top,bottom,left,right}=range;
+  let changed=false;
+  for(let row=top;row<Math.min(bottom,lanes.length);row++){
+    lanes[row].blocks=lanes[row].blocks.flatMap(block=>{
+      const [type,start,duration]=block,end=start+duration;
+      if(end<=left||start>=right)return [block];
+      changed=true;
+      const before=cutBlock(block,start,left),after=cutBlock(block,right,end);
+      if(before&&after&&!TYPES[type].hasData)after[3]='';
+      return [before,after].filter(Boolean);
+    });
+  }
+  for(let i=items.length-1;i>=0;i--){
+    if(edgeInRange(items[i],range)){items.splice(i,1);changed=true}
+  }
+  return changed;
+}
+function deleteSelection(){
+  if(!deleteRange(signals,arrows,selection))return;
+  if(emptyDiagram())cycleCount=MIN_CYCLES;
+  commit();render();
 }
 function ensureSignal(lanes,row){while(lanes.length<=row)lanes.push({name:`signal_${lanes.length+1}`,blocks:[]});return lanes[row]}
 function pasteRange(lanes,items,clip,top,left){
@@ -229,8 +253,8 @@ function source(){return buildSource(signals,arrows,cycles())}
 function output(){const value=source();json=JSON.stringify(value,null,2);renderDiagram(value);renderPopout()}
 function scheduleOutput(){if(outputFrame)return;const raf=window.requestAnimationFrame||((fn)=>{fn();return 0});outputFrame=raf(()=>{outputFrame=0;output()})}
 function renderDiagram(value){const target=$('#diagram');target.innerHTML='<div id="WaveDrom_Display_0"></div>';if(!window.WaveDrom){target.textContent='WaveDrom을 불러오지 못했습니다. 인터넷 연결을 확인하세요.';return}window.WaveDrom.RenderWaveForm(0,value,'WaveDrom_Display_');const svg=target.querySelector('svg');if(svg){svg.setAttribute('role','img');svg.setAttribute('aria-label','WaveDrom 타이밍 다이어그램')}}
-function popoutDocument(){return '<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>WaveDrom Live</title><style>body{margin:0;background:#f8fafc;font:14px system-ui}header{position:sticky;top:0;padding:12px 18px;background:#0f172a;color:white;font-weight:700}main{padding:24px;overflow:auto}svg{background:white;border:1px solid #e2e8f0;border-radius:10px}</style></head><body><header>WaveDrom Live · 편집 내용이 자동 반영됩니다</header><main><div id="Popout_0"></div></main></body></html>'}
-function openPopout(){if(diagramWindow&&!diagramWindow.closed){diagramWindow.focus();return}diagramWindow=window.open('','waveCanvasDiagram','popup=yes,width=1200,height=760');if(!diagramWindow){showToast('팝업 차단을 해제해주세요');return}const d=diagramWindow.document;d.open();d.write(popoutDocument());d.close();renderPopout()}
+function popoutDocument(){return '<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>ScratchDrom Preview</title><style>body{margin:0;background:#f8fafc;font:14px system-ui}header{position:sticky;top:0;padding:12px 18px;background:#0f172a;color:white;font-weight:700}main{padding:24px;overflow:auto}svg{background:white;border:1px solid #e2e8f0;border-radius:10px}</style></head><body><header>ScratchDrom · 편집 내용이 자동 반영됩니다</header><main><div id="Popout_0"></div></main></body></html>'}
+function openPopout(){if(diagramWindow&&!diagramWindow.closed){diagramWindow.focus();return}diagramWindow=window.open('','scratchDromDiagram','popup=yes,width=1200,height=760');if(!diagramWindow){showToast('팝업 차단을 해제해주세요');return}const d=diagramWindow.document;d.open();d.write(popoutDocument());d.close();renderPopout()}
 function renderPopout(){
   if(!diagramWindow||diagramWindow.closed){diagramWindow=null;return}
   const target=diagramWindow.document.getElementById('Popout_0'),svg=$('#diagram svg');
@@ -240,9 +264,9 @@ function escapeHtml(s){return s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','
 function showToast(text){const t=$('#toast');t.textContent=text;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),1400)}
 function download(name,blob){const a=document.createElement('a'),url=URL.createObjectURL(blob);a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
 function svgText(){const svg=$('#diagram svg');if(!svg){showToast('내보낼 SVG가 없습니다');return null}const copy=svg.cloneNode(true);copy.setAttribute('xmlns','http://www.w3.org/2000/svg');return '<?xml version="1.0" encoding="UTF-8"?>\n'+new XMLSerializer().serializeToString(copy)}
-function exportJson(){download('wave-canvas.json',new Blob([json],{type:'application/json'}))}
-function exportSvg(){const text=svgText();if(text)download('wave-canvas.svg',new Blob([text],{type:'image/svg+xml'}))}
-function exportPng(){const text=svgText(),svg=$('#diagram svg');if(!text||!svg)return;const rect=svg.getBoundingClientRect(),width=Math.ceil(rect.width||Number(svg.getAttribute('width'))||800),height=Math.ceil(rect.height||Number(svg.getAttribute('height'))||400),canvas=document.createElement('canvas'),ctx=canvas.getContext('2d'),image=new Image(),url=URL.createObjectURL(new Blob([text],{type:'image/svg+xml'}));canvas.width=width*2;canvas.height=height*2;image.onload=()=>{ctx.scale(2,2);ctx.fillStyle='#fff';ctx.fillRect(0,0,width,height);ctx.drawImage(image,0,0,width,height);URL.revokeObjectURL(url);canvas.toBlob(blob=>blob&&download('wave-canvas.png',blob),'image/png')};image.onerror=()=>{URL.revokeObjectURL(url);showToast('PNG 생성에 실패했습니다')};image.src=url}
+function exportJson(){download('scratchdrom.json',new Blob([json],{type:'application/json'}))}
+function exportSvg(){const text=svgText();if(text)download('scratchdrom.svg',new Blob([text],{type:'image/svg+xml'}))}
+function exportPng(){const text=svgText(),svg=$('#diagram svg');if(!text||!svg)return;const rect=svg.getBoundingClientRect(),width=Math.ceil(rect.width||Number(svg.getAttribute('width'))||800),height=Math.ceil(rect.height||Number(svg.getAttribute('height'))||400),canvas=document.createElement('canvas'),ctx=canvas.getContext('2d'),image=new Image(),url=URL.createObjectURL(new Blob([text],{type:'image/svg+xml'}));canvas.width=width*2;canvas.height=height*2;image.onload=()=>{ctx.scale(2,2);ctx.fillStyle='#fff';ctx.fillRect(0,0,width,height);ctx.drawImage(image,0,0,width,height);URL.revokeObjectURL(url);canvas.toBlob(blob=>blob&&download('scratchdrom.png',blob),'image/png')};image.onerror=()=>{URL.revokeObjectURL(url);showToast('PNG 생성에 실패했습니다')};image.src=url}
 $('#addSignal').onclick=()=>{signals.push({name:`signal_${signals.length+1}`,blocks:[]});commit();render()};$('#arrowBtn').onclick=toggleArrowMode;$('#removeCycle').onclick=removeCycle;$('#addCycle').onclick=addCycle;$('#resetBtn').onclick=restoreExample;$('#clearBtn').onclick=clearAll;$('#undoBtn').onclick=undo;$('#redoBtn').onclick=redo;$('#outBtn').onclick=openPopout;$('#jsonBtn').onclick=exportJson;$('#svgBtn').onclick=exportSvg;$('#pngBtn').onclick=exportPng;
 document.addEventListener('keydown',e=>{
   if(/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)||e.target.isContentEditable)return;
@@ -252,6 +276,6 @@ document.addEventListener('keydown',e=>{
     return;
   }
   if(e.key==='Escape'&&selection){selection=null;renderSelection();return}
-  if(e.key==='Delete'||e.key==='Backspace'){if(selectedArrow){e.preventDefault();removeArrow(selectedArrow)}else if(selectedBlock){e.preventDefault();removeBlock(selectedBlock)}}});
+  if(e.key==='Delete'||e.key==='Backspace'){if(selection){e.preventDefault();deleteSelection()}else if(selectedArrow){e.preventDefault();removeArrow(selectedArrow)}else if(selectedBlock){e.preventDefault();removeBlock(selectedBlock)}}});
 function setZoom(delta){zoom=Math.max(.75,Math.min(1.5,zoom+delta));document.documentElement.style.setProperty('--cell',`${72*zoom}px`);$('#zoomLabel').textContent=`${Math.round(zoom*100)}%`;layout();renderArrows()}
-$('#zoomIn').onclick=()=>setZoom(.25);$('#zoomOut').onclick=()=>setZoom(-.25);window.WaveCanvas={cycles,contentCycles,source,buildSource,resizeBlock,resizeDuration,expandedCycleCount,placeBlock,addCycle,removeCycle,undo,redo,clearAll,restoreExample,popoutDocument,removeBlock,removeArrow,svgText,copyRange,pasteRange,edgeToken};render();
+$('#zoomIn').onclick=()=>setZoom(.25);$('#zoomOut').onclick=()=>setZoom(-.25);window.WaveCanvas={cycles,contentCycles,source,buildSource,resizeBlock,resizeDuration,expandedCycleCount,placeBlock,addCycle,removeCycle,undo,redo,clearAll,restoreExample,popoutDocument,removeBlock,removeArrow,svgText,copyRange,pasteRange,deleteRange,edgeToken};render();

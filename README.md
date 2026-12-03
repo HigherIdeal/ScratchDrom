@@ -48,7 +48,7 @@ npm run dist:win
 생성 결과:
 
 ```text
-release\ScratchDrom-Setup-1.0.3.exe
+release\ScratchDrom-Setup-1.0.4.exe
 ```
 
 ## GitHub Actions에서 설치파일 만들기
@@ -82,7 +82,7 @@ npm start
 5. 블록을 더블클릭해 내부 텍스트를 편집합니다.
 6. 연결선 경로와 방향을 고른 후 `화살표`를 켜고 드래그합니다. Data 색상은 팔레트 설정에서 고르거나 기존 Data 블록을 선택해 바꿉니다.
 7. 화살표를 더블클릭해 라벨을 입력하고 끝점 핸들로 모양을 조절합니다.
-8. 블록이나 화살표를 선택하고 `Delete` 또는 `Backspace`로 삭제합니다.
+8. 블록·화살표 또는 격자 범위를 선택하고 `Delete` 또는 `Backspace`로 삭제합니다. 범위와 겹치는 cycle만 지우고, 연결선은 두 끝점이 모두 범위 안에 있을 때 지웁니다. 한 번의 되돌리기로 삭제 전 상태를 복원할 수 있습니다.
 9. `JSON`, `SVG`, `PNG`로 현재 다이어그램을 저장합니다.
 
 ## Cycle 배치 규칙
