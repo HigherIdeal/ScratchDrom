@@ -16,6 +16,7 @@
       <button class="ghost icon-btn" id="undoBtn" title="되돌리기" aria-label="되돌리기">↶</button>
       <button class="ghost icon-btn" id="redoBtn" title="앞으로가기" aria-label="앞으로가기">↷</button>
       <button class="ghost" id="resetBtn">예제</button>
+      <button class="ghost" id="helpBtn" aria-haspopup="dialog">도움말</button>
       <button class="danger" id="clearBtn">모두 지우기</button>
     </div>
   </header>
@@ -43,11 +44,31 @@
     </section>
 
     <section class="diagram-panel" aria-labelledby="diagramTitle">
-      <div class="diagram-head"><div><span class="live-dot"></span><strong id="diagramTitle">WaveDrom SVG</strong></div><div class="diagram-actions"><span>실시간</span><button class="ghost" id="jsonBtn">JSON</button><button class="ghost" id="svgBtn">SVG</button><button class="ghost" id="pngBtn">PNG</button><button class="ghost" id="outBtn">새 창에서 보기</button></div></div>
+      <div class="diagram-head"><div><span class="live-dot"></span><strong id="diagramTitle">WaveDrom SVG</strong></div><div class="diagram-actions"><span>우클릭: PNG 복사</span><button class="ghost" id="jsonBtn">JSON</button><button class="ghost" id="svgBtn">SVG</button><button class="ghost" id="pngBtn">PNG</button><button class="ghost" id="outBtn">새 창에서 보기</button></div></div>
       <div class="diagram-scroll"><div id="diagram"></div></div>
     </section>
   </main>
 
+  <dialog id="helpDialog" class="help-dialog" aria-labelledby="helpTitle">
+    <form method="dialog">
+      <div class="help-heading">
+        <h2 id="helpTitle">ScratchDrom 도움말</h2>
+        <button class="ghost" value="close" autofocus>닫기</button>
+      </div>
+      <h3>편집</h3>
+      <dl>
+        <dt>블록 배치·수정</dt><dd>팔레트에서 격자로 끌어 놓으세요. 양끝을 끌어 길이를 바꾸고, 더블클릭해 라벨을 편집합니다.</dd>
+        <dt>범위 편집</dt><dd>빈 격자에서 드래그해 범위를 잡으세요. <kbd>Ctrl+C</kbd> 복사, <kbd>Ctrl+V</kbd> 붙여넣기, <kbd>Delete</kbd> 또는 <kbd>Backspace</kbd> 삭제.</dd>
+        <dt>색상과 화살표</dt><dd>Data 색상과 화살표 경로·방향을 고를 수 있습니다. 화살표 모드를 켜고 시작점에서 끝점으로 드래그하세요.</dd>
+      </dl>
+      <h3>미리보기와 내보내기</h3>
+      <dl>
+        <dt>화면 이동</dt><dd><strong>새 창에서 보기</strong>를 누르고 미리보기에서 왼쪽 버튼을 누른 채 상하좌우로 드래그하세요.</dd>
+        <dt>확대·축소</dt><dd><kbd>Ctrl</kbd>을 누른 채 휠을 돌리면 커서 위치를 기준으로 확대·축소합니다. <strong>초기화</strong>로 기본 위치와 크기로 돌아갑니다.</dd>
+        <dt>PNG 복사</dt><dd>하단 파형이나 새 창에서 우클릭하면 전체 파형이 PNG로 복사됩니다. 다른 앱에서 <kbd>Ctrl+V</kbd>로 붙여넣으세요. 파일로 받으려면 <strong>JSON·SVG·PNG</strong> 버튼을 사용하세요.</dd>
+      </dl>
+    </form>
+  </dialog>
   <div class="toast" id="toast" role="status" aria-live="polite">JSON이 복사되었습니다</div>
   <script src="vendor/default.js"></script>
   <script src="vendor/wavedrom.min.js"></script>

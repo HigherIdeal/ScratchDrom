@@ -1,6 +1,6 @@
 {
   "name": "scratchdrom",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "description": "Visual WaveDrom timing diagram editor",
   "main": "electron/main.cjs",
   "private": true,

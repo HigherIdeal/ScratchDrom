@@ -253,8 +253,68 @@ function source(){return buildSource(signals,arrows,cycles())}
 function output(){const value=source();json=JSON.stringify(value,null,2);renderDiagram(value);renderPopout()}
 function scheduleOutput(){if(outputFrame)return;const raf=window.requestAnimationFrame||((fn)=>{fn();return 0});outputFrame=raf(()=>{outputFrame=0;output()})}
 function renderDiagram(value){const target=$('#diagram');target.innerHTML='<div id="WaveDrom_Display_0"></div>';if(!window.WaveDrom){target.textContent='WaveDrom을 불러오지 못했습니다. 인터넷 연결을 확인하세요.';return}window.WaveDrom.RenderWaveForm(0,value,'WaveDrom_Display_');const svg=target.querySelector('svg');if(svg){svg.setAttribute('role','img');svg.setAttribute('aria-label','WaveDrom 타이밍 다이어그램')}}
-function popoutDocument(){return '<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>ScratchDrom Preview</title><style>body{margin:0;background:#f8fafc;font:14px system-ui}header{position:sticky;top:0;padding:12px 18px;background:#0f172a;color:white;font-weight:700}main{padding:24px;overflow:auto}svg{background:white;border:1px solid #e2e8f0;border-radius:10px}</style></head><body><header>ScratchDrom · 편집 내용이 자동 반영됩니다</header><main><div id="Popout_0"></div></main></body></html>'}
-function openPopout(){if(diagramWindow&&!diagramWindow.closed){diagramWindow.focus();return}diagramWindow=window.open('','scratchDromDiagram','popup=yes,width=1200,height=760');if(!diagramWindow){showToast('팝업 차단을 해제해주세요');return}const d=diagramWindow.document;d.open();d.write(popoutDocument());d.close();renderPopout()}
+const PREVIEW_ZOOM=1.35;
+function popoutDocument(){
+  return `<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ScratchDrom Preview</title><style>
+*{box-sizing:border-box}body{margin:0;height:100vh;display:flex;flex-direction:column;background:#f5f6fb;color:#0f172a;font:14px system-ui}
+header{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;padding:12px 18px;background:#0f172a;color:#fff}
+header small{display:block;color:#cbd5e1;margin-top:3px}header div:last-child{display:flex;gap:6px;align-items:center}
+button{border:1px solid #475569;border-radius:7px;background:#253247;color:white;font:inherit;padding:5px 10px;cursor:pointer}
+output{min-width:4.5em;text-align:center;font-variant-numeric:tabular-nums}
+main{position:relative;flex:1;overflow:hidden;cursor:grab;touch-action:none;user-select:none;background-image:radial-gradient(#d8dbeb 1px,transparent 1px);background-size:18px 18px}
+main.dragging{cursor:grabbing}#Popout_0{position:absolute;top:0;left:0;transform-origin:0 0;will-change:transform}
+svg{display:block;background:white;border-radius:8px;box-shadow:0 3px 18px #0f172a1a}
+#copyStatus{position:fixed;bottom:18px;right:18px;margin:0;background:#0f172a;color:#fff;padding:8px 12px;border-radius:8px}
+#copyStatus:empty{display:none}</style></head><body>
+<header><div><strong>ScratchDrom 미리보기</strong><small>Ctrl+휠 확대·축소 · 드래그 이동 · 우클릭 PNG 복사</small></div>
+<div><button id="previewOut" aria-label="축소">−</button><output id="previewZoom" aria-label="확대 비율"></output><button id="previewIn" aria-label="확대">+</button><button id="previewReset">초기화</button></div></header>
+<main aria-label="파형 미리보기"><div id="Popout_0"></div></main><p id="copyStatus" role="status" aria-live="polite"></p></body></html>`;
+}
+function bindPreview(win){
+  const d=win.document,viewport=d.querySelector('main'),sheet=d.getElementById('Popout_0');
+  const label=d.getElementById('previewZoom'),status=d.getElementById('copyStatus');
+  let x=24,y=24,scale=PREVIEW_ZOOM,drag=null,feedback;
+  const draw=()=>{
+    sheet.style.transform=`translate(${x}px,${y}px) scale(${scale})`;
+    label.textContent=`${Math.round(scale*100)}%`;
+  };
+  const zoomBy=(factor,px=viewport.clientWidth/2,py=viewport.clientHeight/2)=>{
+    const next=Math.max(.25,Math.min(4,scale*factor)),ratio=next/scale;
+    x=px-(px-x)*ratio;y=py-(py-y)*ratio;scale=next;draw();
+  };
+  d.getElementById('previewOut').onclick=()=>zoomBy(1/1.2);
+  d.getElementById('previewIn').onclick=()=>zoomBy(1.2);
+  d.getElementById('previewReset').onclick=()=>{x=y=24;scale=PREVIEW_ZOOM;draw()};
+  viewport.addEventListener('wheel',e=>{
+    if((!e.ctrlKey&&!e.metaKey)||!e.deltaY)return;
+    e.preventDefault();
+    const rect=viewport.getBoundingClientRect();
+    zoomBy(e.deltaY<0?1.12:1/1.12,e.clientX-rect.left,e.clientY-rect.top);
+  },{passive:false});
+  viewport.onpointerdown=e=>{
+    if(e.button!==0||drag)return;
+    e.preventDefault();drag={id:e.pointerId,dx:e.clientX-x,dy:e.clientY-y};
+    viewport.setPointerCapture(e.pointerId);viewport.classList.add('dragging');
+  };
+  viewport.onpointermove=e=>{if(drag?.id===e.pointerId){x=e.clientX-drag.dx;y=e.clientY-drag.dy;draw()}};
+  viewport.onlostpointercapture=e=>{if(drag?.id===e.pointerId){drag=null;viewport.classList.remove('dragging')}};
+  viewport.oncontextmenu=e=>{
+    e.preventDefault();
+    copyDiagramPng(win,message=>{
+      win.clearTimeout(feedback);status.textContent=message;
+      feedback=win.setTimeout(()=>status.textContent='',2200);
+    });
+  };
+  draw();
+}
+function openPopout(){
+  if(diagramWindow&&!diagramWindow.closed){diagramWindow.focus();return}
+  diagramWindow=window.open('','scratchDromDiagram','popup=yes,width=1500,height=960');
+  if(!diagramWindow){showToast('팝업 차단을 해제해주세요');return}
+  const d=diagramWindow.document;d.open();d.write(popoutDocument());d.close();
+  bindPreview(diagramWindow);renderPopout();
+}
 function renderPopout(){
   if(!diagramWindow||diagramWindow.closed){diagramWindow=null;return}
   const target=diagramWindow.document.getElementById('Popout_0'),svg=$('#diagram svg');
@@ -263,13 +323,52 @@ function renderPopout(){
 function escapeHtml(s){return s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function showToast(text){const t=$('#toast');t.textContent=text;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),1400)}
 function download(name,blob){const a=document.createElement('a'),url=URL.createObjectURL(blob);a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
-function svgText(){const svg=$('#diagram svg');if(!svg){showToast('내보낼 SVG가 없습니다');return null}const copy=svg.cloneNode(true);copy.setAttribute('xmlns','http://www.w3.org/2000/svg');return '<?xml version="1.0" encoding="UTF-8"?>\n'+new XMLSerializer().serializeToString(copy)}
+function svgText(svg=$('#diagram svg')){
+  if(!svg)return null;
+  const copy=svg.cloneNode(true);
+  copy.setAttribute('xmlns','http://www.w3.org/2000/svg');
+  return '<?xml version="1.0" encoding="UTF-8"?>\n'+new XMLSerializer().serializeToString(copy);
+}
 function exportJson(){download('scratchdrom.json',new Blob([json],{type:'application/json'}))}
-function exportSvg(){const text=svgText();if(text)download('scratchdrom.svg',new Blob([text],{type:'image/svg+xml'}))}
-function exportPng(){const text=svgText(),svg=$('#diagram svg');if(!text||!svg)return;const rect=svg.getBoundingClientRect(),width=Math.ceil(rect.width||Number(svg.getAttribute('width'))||800),height=Math.ceil(rect.height||Number(svg.getAttribute('height'))||400),canvas=document.createElement('canvas'),ctx=canvas.getContext('2d'),image=new Image(),url=URL.createObjectURL(new Blob([text],{type:'image/svg+xml'}));canvas.width=width*2;canvas.height=height*2;image.onload=()=>{ctx.scale(2,2);ctx.fillStyle='#fff';ctx.fillRect(0,0,width,height);ctx.drawImage(image,0,0,width,height);URL.revokeObjectURL(url);canvas.toBlob(blob=>blob&&download('scratchdrom.png',blob),'image/png')};image.onerror=()=>{URL.revokeObjectURL(url);showToast('PNG 생성에 실패했습니다')};image.src=url}
+function exportSvg(){const text=svgText();if(text)download('scratchdrom.svg',new Blob([text],{type:'image/svg+xml'}));else showToast('내보낼 SVG가 없습니다')}
+async function diagramPng(svg){
+  const width=parseFloat(svg.getAttribute('width'))||svg.getBoundingClientRect().width||800;
+  const height=parseFloat(svg.getAttribute('height'))||svg.getBoundingClientRect().height||400;
+  const scale=Math.min(2,8192/Math.max(width,height),Math.sqrt(32000000/(width*height)));
+  const canvas=document.createElement('canvas');
+  canvas.width=Math.max(1,Math.round(width*scale));canvas.height=Math.max(1,Math.round(height*scale));
+  const url=URL.createObjectURL(new Blob([svgText(svg)],{type:'image/svg+xml'}));
+  try{
+    const image=new Image();image.src=url;await image.decode();
+    const ctx=canvas.getContext('2d');
+    ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);
+    ctx.drawImage(image,0,0,canvas.width,canvas.height);
+    return await new Promise((resolve,reject)=>canvas.toBlob(blob=>blob?resolve(blob):reject(new Error('PNG encoding failed')),'image/png'));
+  }finally{URL.revokeObjectURL(url)}
+}
+async function exportPng(){
+  const svg=$('#diagram svg');
+  if(!svg){showToast('내보낼 파형이 없습니다');return}
+  try{download('scratchdrom.png',await diagramPng(svg))}
+  catch{showToast('PNG 생성에 실패했습니다')}
+}
+async function copyDiagramPng(activeWindow,notify){
+  const svg=$('#diagram svg');
+  if(!svg){notify('복사할 파형이 없습니다');return}
+  try{
+    const bridge=window.scratchDrom,clipboard=activeWindow.navigator.clipboard;
+    if(bridge){await bridge.copyPng(await (await diagramPng(svg)).arrayBuffer())}
+    else if(clipboard?.write&&activeWindow.ClipboardItem){
+      await clipboard.write([new activeWindow.ClipboardItem({'image/png':diagramPng(svg)})]);
+    }else{throw new Error('Clipboard unavailable')}
+    notify('PNG가 클립보드에 복사되었습니다');
+  }catch{notify('PNG를 복사하지 못했습니다. PNG 저장 버튼을 사용하세요.')}
+}
+$('.diagram-scroll').oncontextmenu=e=>{e.preventDefault();copyDiagramPng(window,showToast)};
+$('#helpBtn').onclick=()=>$('#helpDialog').showModal();
 $('#addSignal').onclick=()=>{signals.push({name:`signal_${signals.length+1}`,blocks:[]});commit();render()};$('#arrowBtn').onclick=toggleArrowMode;$('#removeCycle').onclick=removeCycle;$('#addCycle').onclick=addCycle;$('#resetBtn').onclick=restoreExample;$('#clearBtn').onclick=clearAll;$('#undoBtn').onclick=undo;$('#redoBtn').onclick=redo;$('#outBtn').onclick=openPopout;$('#jsonBtn').onclick=exportJson;$('#svgBtn').onclick=exportSvg;$('#pngBtn').onclick=exportPng;
 document.addEventListener('keydown',e=>{
-  if(/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)||e.target.isContentEditable)return;
+  if($('#helpDialog').open||/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)||e.target.isContentEditable)return;
   if(e.ctrlKey||e.metaKey){
     const key=e.key.toLowerCase();
     if((key==='c'&&copySelection())||(key==='v'&&pasteSelection()))e.preventDefault();

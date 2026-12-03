@@ -128,3 +128,32 @@ assert.match(html,/src="icon\.svg"/);
 assert.equal(pkg.build.productName,'ScratchDrom');
 assert.equal((await readFile(new URL(pkg.build.win.icon,import.meta.url))).readUInt16LE(2),1);
 console.log('ScratchDrom branding and range deletion: ok');
+
+assert.match(html,/id="helpBtn"[^>]*>도움말/);
+assert.match(html,/<dialog id="helpDialog"/);
+assert.match(window.WaveCanvas.popoutDocument(),/id="previewReset"/);
+const {runInNewContext}=await import('node:vm');
+const {fileURLToPath,pathToFileURL}=await import('node:url');
+const path=await import('node:path');
+const mainPath=new URL('./electron/main.cjs',import.meta.url);
+let writePng, clipboardImage;
+const image={isEmpty:()=>false};
+runInNewContext(main,{
+  __dirname:path.dirname(fileURLToPath(mainPath)),ArrayBuffer,Buffer,
+  require: name=>({
+    'node:path':path,'node:url':{pathToFileURL},
+    electron:{
+      app:{setName(){},on(){},whenReady(){return {then(){}}}},
+      ipcMain:{handle(channel,handler){assert.equal(channel,'scratchdrom:copy-png');writePng=handler}},
+      clipboard:{writeImage(result){clipboardImage=result}},
+      nativeImage:{createFromBuffer(buffer){assert.equal(buffer.subarray(1,4).toString(),'PNG');return image}}
+    }
+  })[name]
+});
+const png=Uint8Array.from(await readFile(new URL('./dist/icon.png',import.meta.url))).buffer;
+const sender={senderFrame:{url:new URL('./dist/index.html',import.meta.url).href,parent:null}};
+writePng(sender,png);
+assert.equal(clipboardImage,image);
+assert.throws(()=>writePng({senderFrame:{url:'about:blank',parent:null}},png),/Invalid clipboard request/);
+assert.throws(()=>writePng(sender,new ArrayBuffer(16)),/Expected PNG/);
+console.log('Preview help and native PNG clipboard request: ok');

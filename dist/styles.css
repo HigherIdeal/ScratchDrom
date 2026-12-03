@@ -34,3 +34,10 @@ header{height:46px;min-height:46px;padding:0 max(14px,calc((100vw - 1560px)/2))}
 
 .wave-block{background:var(--data-fill,color-mix(in srgb,var(--block) 13%,white))}
 .wave-block.discarding{background:#ffe4e6}
+
+.diagram-scroll{cursor:context-menu}
+.help-dialog{width:min(620px,calc(100vw - 32px));max-height:calc(100vh - 40px);padding:24px 28px;border:1px solid var(--line);border-radius:16px;color:var(--ink);box-shadow:0 18px 60px #0f172a33}
+.help-dialog::backdrop{background:#0f172a80}
+.help-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}.help-heading h2{margin:0;font-size:20px}.help-dialog h3{margin:20px 0 10px;font-size:14px;color:#4f46b5}
+.help-dialog dl{display:grid;grid-template-columns:116px 1fr;gap:10px 14px;margin:0;font-size:13px}.help-dialog dt{font-weight:750}.help-dialog dd{margin:0;color:#475569}.help-dialog kbd{white-space:nowrap;font-size:11px;padding:1px 4px}
+@media(max-width:500px){.help-dialog dl{grid-template-columns:1fr;gap:4px}.help-dialog dd{margin-bottom:8px}}
