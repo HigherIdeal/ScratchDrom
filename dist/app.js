@@ -321,7 +321,7 @@ button{border:1px solid #475569;border-radius:7px;background:#253247;color:white
 output{min-width:4.5em;text-align:center;font-variant-numeric:tabular-nums}
 main{position:relative;flex:1;overflow:hidden;cursor:grab;touch-action:none;user-select:none;background-image:radial-gradient(#d8dbeb 1px,transparent 1px);background-size:18px 18px}
 main.dragging{cursor:grabbing}#Popout_0{position:absolute;top:0;left:0;transform-origin:0 0;will-change:transform}
-svg{display:block;background:white;border-radius:8px;box-shadow:0 3px 18px #0f172a1a}
+#Popout_0 > svg{display:block;background:white;border-radius:8px;box-shadow:0 3px 18px #0f172a1a}
 #copyStatus{position:fixed;bottom:18px;right:18px;margin:0;background:#0f172a;color:#fff;padding:8px 12px;border-radius:8px}
 #copyStatus:empty{display:none}</style></head><body>
 <header><div><strong>ScratchDrom 미리보기</strong><small>Ctrl+휠 확대·축소 · 드래그 이동 · 우클릭 PNG 복사</small></div>

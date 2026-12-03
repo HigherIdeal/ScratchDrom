@@ -217,3 +217,16 @@ for(const multiplier of [1/8,1/4,1/2,1,2,4,8,16,32]){
   assert.equal(pos.wave.includes('L'),false);
   assert.equal(neg.wave.includes('H'),false);
 }
+
+// Fine time resolution should never shrink the WaveDrom bus caps unless the next event would overlap.
+const {appendWaveBricks}=await import('./scripts/compact-wavedrom.mjs');
+const brickAttrs=(x,y,attrs)=>({...attrs,transform:`translate(${x},${y})`});
+const brickList=['zzz','zmv-5','vvv-5','vvv-5','vvv-5','vmv-5-6','vvv-6','vmz-6','zzz','zzz','zzz'];
+const drawn=[];
+appendWaveBricks(drawn,brickList,{xs:5,baseXs:20,ys:20,brickScale:.25},brickAttrs);
+assert.deepEqual(drawn.filter(([tag])=>tag==='svg').map(([,p])=>[p.x,p.width,p.viewBox]),[
+  [5,9,'0 -1 9 22'],[25,9,'0 -1 9 22'],[35,20,'0 -1 20 22']
+]);
+const tight=[];
+appendWaveBricks(tight,['zmv-5','vvv-5','vmv-5-6','vvv-6'],{xs:2.5,baseXs:20,ys:20,brickScale:.125},brickAttrs);
+assert.deepEqual(tight.map(([,p])=>[p.x,p.width,p.viewBox]),[[0,5,'0 -1 9 22'],[5,5,'0 -1 9 22']]);
