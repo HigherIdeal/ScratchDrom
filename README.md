@@ -180,6 +180,10 @@ npm run dist:win
 
 앱을 최신 버전으로 업데이트한 후 다시 실행합니다. 브라우저에서 소스를 직접 연 경우에는 팝업 허용이 필요할 수 있습니다.
 
+### PHY Serializer 예제와 UNKNOWN
+
+상단 **예제 불러오기 → PHY Serializer · 4:1**에서 병렬 워드와 4배 클럭의 직렬 비트 순서를 비교할 수 있습니다. 신호가 정의되지 않은 구간은 순정 WaveDrom의 사선 X 패턴으로 표시합니다. 정밀 시간축에서도 클럭 선과 화살표의 굵기는 순정 스킨을 유지하며, 배치 위치만 더 세분화됩니다.
+
 ## 서드파티 라이선스
 
 번들에 포함된 [WaveDrom 3.5.0](https://github.com/wavedrom/wavedrom/tree/69615358735d6b444314e2c0696d5e47821a36af) 렌더러와 기본 테마는 MIT 라이선스를 따릅니다. [원문 및 저작권 고지](dist/vendor/WaveDrom-LICENSE.txt)는 소스와 새 Windows 빌드의 `dist/vendor`에 포함됩니다.

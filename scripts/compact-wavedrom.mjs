@@ -2,44 +2,68 @@
 // Data labels may use a smaller font, but their glyphs keep their natural aspect ratio.
 // This helper is embedded in WaveDrom's browser bundle, so it has no external dependencies.
 function appendWaveBricks(res, refs, lane, tt) {
-  const busCaps = new Map();
+  const caps = new Map();
+  const flatName = ref => ({zmz:'zzz',xmx:'xxx',ddd:'ddd',uuu:'uuu'}[ref] || ref);
+  const flat = ref => /^(?:vvv-[2-9]|000|111|xxx|zzz|ddd|uuu)$/.test(flatName(ref));
+  const lineY = ref => ({'000':20,'111':0,zzz:10}[ref]);
+  const prefix = (ref, x, width, sourceWidth = width, attr = {}) => {
+    res.push(['svg', {
+      x, y:-1, width, height:lane.ys+2, overflow:'hidden',
+      viewBox:'0 -1 '+sourceWidth+' '+(lane.ys+2), preserveAspectRatio:'none', ...attr
+    }, ['use', {'xlink:href':'#'+ref}]]);
+  };
   let drawnTo = 0;
   for (let i = 0; i < refs.length; i++) {
-    const ref = refs[i], pos = i * lane.xs;
-    const raw = {'xlink:href': '#' + ref};
+    const ref = refs[i], pos = i*lane.xs;
     if (lane.brickScale === 1) {
-      res.push(['use', tt(pos, 0, raw)]);
+      res.push(['use', tt(pos,0,{'xlink:href':'#'+ref})]);
       continue;
     }
-    if (/^(?:[01xzud]mv-[2-9]|vm[01xzud]-[2-9]|vmv-[2-9]-[2-9])$/.test(ref)) {
-      // Use the original skin geometry. Its straight caps end at x=9;
-      // a few transitions to a curved level use the rest of the native brick.
-      const nativeCap = /^vm[zud]-/.test(ref) ? lane.baseXs : 9;
-      let end = i + 1;
-      const next = refs[end];
-      if (/^(?:vvv-[2-9]|000|111|xxx|zzz|ddd|uuu)$/.test(next)) {
-        while (refs[end] === next) end++;
+    if (/^[pPnN]clk$/.test(ref)) {
+      const positive = ref[0].toLowerCase()==='p', y = positive?0:20;
+      const paths = [['path',{d:'M0,'+(20-y)+' V'+y+' H'+lane.xs,class:'s1'}]];
+      if (ref==='Pclk'||ref==='Nclk') paths.unshift(['path',{
+        d:positive?'M-3,12 0,3 3,12 C 1,11 -1,11 -3,12 z':'M-3,8 0,17 3,8 C 1,9 -1,9 -3,8 z',class:'s6'
+      }]);
+      res.push(['g', tt(pos,0,{'data-clock-edge':ref}), ...paths]);
+      continue;
+    }
+    if (flat(ref)) {
+      let end=i+1;
+      const symbol=flatName(ref);
+      while(flatName(refs[end])===symbol)end++;
+      const start=Math.max(pos,drawnTo), stop=end*lane.xs, y=lineY(symbol);
+      if (start<stop) {
+        if (y!==undefined) res.push(['path',{d:'M'+start+','+y+' H'+stop,class:'s1'}]);
+        else {
+          // Native-width tiles maintain the slope, pitch and stroke of UNKNOWN hatching.
+          for(let x=start;x<stop;x+=lane.baseXs)
+            prefix(symbol,x,Math.min(lane.baseXs,stop-x));
+        }
       }
-      const width = Math.min((end - i) * lane.xs, Math.max(lane.xs, nativeCap));
-      const scale = Math.min(1, width / nativeCap);
-      // Clip the native glyph's flat tail so it cannot obscure the next event.
-      // The viewport starts at the same timing coordinate as the former brick.
-      res.push(['svg', {
-        x: pos, y: -1, width, height: lane.ys + 2, overflow: 'hidden',
-        viewBox: '0 -1 ' + width / scale + ' ' + (lane.ys + 2), preserveAspectRatio: 'none',
-        'data-bus-edge': ref
-      }, ['use', raw]]);
-      drawnTo = pos + width;
-      busCaps.set(i, {end: pos + nativeCap * scale, lead: 3 * scale});
+      i=end-1;
       continue;
     }
-    const start = Math.max(pos, drawnTo), width = pos + lane.xs - start;
-    if (width <= 0) continue;
-    const attrs = tt(start, 0, raw);
-    attrs.transform = (attrs.transform || 'translate(0)') + ' scale(' + width / lane.baseXs + ' 1)';
-    res.push(['use', attrs]);
+    if (/^[01xzudv]m[01xzudv](?:-[2-9]){0,2}$/.test(ref)) {
+      // The stock straight bevel ends at x=9. Rounded or hatched tails use a full brick.
+      const nativeCap=/^[01xzudv]m[zxud](?:-|$)/.test(ref)?lane.baseXs:9;
+      let end=i+1;
+      const next=flatName(refs[end]);
+      if(flat(next))while(flatName(refs[end])===next)end++;
+      const width=Math.min((end-i)*lane.xs,Math.max(lane.xs,nativeCap));
+      const viewWidth=Math.max(width,nativeCap);
+      const ratio=width/viewWidth;
+      const dataEdge=ref[0]==='v'||ref[2]==='v';
+      prefix(ref,pos,width,viewWidth,{[dataEdge?'data-bus-edge':'data-signal-edge']:ref});
+      drawnTo=pos+width;
+      if(dataEdge)caps.set(i,{end:pos+nativeCap*ratio,lead:3*ratio});
+      continue;
+    }
+    // Rare skin bricks still use their original shape with a viewport clip.
+    const start=Math.max(pos,drawnTo), width=pos+lane.xs-start;
+    if(width>0)prefix(ref,start,width);
   }
-  return busCaps;
+  return caps;
 }
 
 export function compactWaveDrom(source) {

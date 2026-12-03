@@ -74,5 +74,17 @@
       ]}
     ];
   }
-  root.ScratchTiming = {frequencies,isClock,settings,rephase,resolution,compileLane,ddrExample};
+  function phyExample() {
+    const pin = (type,t,length,text='')=>[type,t,length,text];
+    const bits='10100110',start=4.5;
+    return [
+      {name:'PCLK (1×)',blocks:[['pulse',0,14,'',null,{divide:4,phase:0,first:2,marker:true}]]},
+      {name:'SCLK (4×)',blocks:[['pulse',0,14,'',null,{divide:1,phase:.5,first:.5}]]},
+      {name:'PAR_IN[3:0]',blocks:[pin('unknown',0,2,'X'),['data',2,4,'A = 1010','5'],['data',6,4,'B = 0110','6'],pin('unknown',10,4,'X')]},
+      {name:'TX_VALID',blocks:[pin('low',0,start),pin('high',start,8),pin('low',12.5,1.5)]},
+      {name:'Bit order',blocks:Array.from(bits,(_,i)=>['data',start+i,1,(i<4?'A':'B')+(3-i%4),i<4?'5':'6'])},
+      {name:'TXD',blocks:[pin('unknown',0,start,'X'),...Array.from(bits,(bit,i)=>pin(bit==='1'?'high':'low',start+i,1)),pin('unknown',12.5,1.5,'X')]}
+    ];
+  }
+  root.ScratchTiming = {frequencies,isClock,settings,rephase,resolution,compileLane,ddrExample,phyExample};
 })(globalThis);

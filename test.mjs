@@ -224,9 +224,25 @@ const brickAttrs=(x,y,attrs)=>({...attrs,transform:`translate(${x},${y})`});
 const brickList=['zzz','zmv-5','vvv-5','vvv-5','vvv-5','vmv-5-6','vvv-6','vmz-6','zzz','zzz','zzz'];
 const drawn=[];
 appendWaveBricks(drawn,brickList,{xs:5,baseXs:20,ys:20,brickScale:.25},brickAttrs);
-assert.deepEqual(drawn.filter(([tag])=>tag==='svg').map(([,p])=>[p.x,p.width,p.viewBox]),[
+assert.deepEqual(drawn.filter(([tag,p])=>tag==='svg'&&p['data-bus-edge']).map(([,p])=>[p.x,p.width,p.viewBox]),[
   [5,9,'0 -1 9 22'],[25,9,'0 -1 9 22'],[35,20,'0 -1 20 22']
 ]);
 const tight=[];
 appendWaveBricks(tight,['zmv-5','vvv-5','vmv-5-6','vvv-6'],{xs:2.5,baseXs:20,ys:20,brickScale:.125},brickAttrs);
 assert.deepEqual(tight.map(([,p])=>[p.x,p.width,p.viewBox]),[[0,5,'0 -1 9 22'],[5,5,'0 -1 9 22']]);
+
+// Compact clocks share the native path classes and arrowheads; steady X tiles are not x-scaled.
+const nativeStyle=[];
+appendWaveBricks(nativeStyle,['Pclk','111','nclk','000','xxx','xxx','xmx','xxx'],{xs:5,baseXs:20,ys:20,brickScale:.25},brickAttrs);
+assert.equal(nativeStyle[0][1]['data-clock-edge'],'Pclk');
+assert.equal(nativeStyle[0][2][1].class,'s6');
+assert.equal(nativeStyle[0][3][1].class,'s1');
+assert.equal(nativeStyle[0][3][1].d,'M0,20 V0 H5');
+const hatch=nativeStyle.find(([tag,attrs,node])=>tag==='svg'&&node?.[1]['xlink:href']==='#xxx');
+assert.deepEqual([hatch[1].width,hatch[1].viewBox],[20,'0 -1 20 22']);
+restoreExample('phy');
+const phy=source(),out=phy.signal.at(-1);
+const levels=[];for(const c of out.wave)levels.push(c==='.'?levels.at(-1):c);
+assert.equal(levels[0],'x');
+assert.equal(levels.at(-1),'x');
+assert.equal(Array.from({length:8},(_,i)=>levels[(4.5+i)/out.period]).join(''),'10100110');

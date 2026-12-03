@@ -74,9 +74,10 @@ function redo(){if(historyIndex<history.length-1)restore(historyIndex+1)}
 function clearAll(){exampleNote='';signals=[{name:'signal_1',blocks:[]}];arrows=[];cycleCount=MIN_CYCLES;selectedBlock=null;selectedArrow=null;selection=null;commit();render()}
 function restoreExample(kind='basic'){
   const ddr=kind==='read'||kind==='write',write=kind==='write';
-  signals=ddr?timing.ddrExample(write):structuredClone(initial);
-  arrows=[];cycleCount=ddr?9:12;snap=ddr ? .25 : 1;
-  exampleNote=ddr?(write?'DDR4 WRITE · DQS 상승·하강 에지가 각 DQ 구간 중앙 (¼ T 지연)':'DDR4 READ · DQS 상승·하강 에지가 각 DQ 구간 경계')+' · BL8 개념도 (명령 지연 및 프리/포스트앰블 길이 단순화)':'';
+  const phy=kind==='phy';
+  signals=phy?timing.phyExample():ddr?timing.ddrExample(write):structuredClone(initial);
+  arrows=[];cycleCount=phy?14:ddr?9:12;snap=phy?.5:ddr?.25:1;
+  exampleNote=phy?'4:1 PHY Serializer (TX) · PCLK 1주기에 SCLK 4주기 · MSB 우선 · X는 값 미정':ddr?(write?'DDR4 WRITE · DQS 상승·하강 에지가 각 DQ 구간 중앙 (¼ T 지연)':'DDR4 READ · DQS 상승·하강 에지가 각 DQ 구간 경계')+' · BL8 개념도 (명령 지연 및 프리/포스트앰블 길이 단순화)':'';
   selectedBlock=null;selectedArrow=null;selection=null;commit();render();
 }
 function addCycle(){cycleCount=cycles()+1;commit();render()}
@@ -296,19 +297,8 @@ function buildSource(signalData,arrowData,count){
 function source(){return buildSource(signals,arrows,cycles())}
 function output(){const value=source();json=JSON.stringify(value,null,2);renderDiagram(value);renderPopout()}
 function scheduleOutput(){if(outputFrame)return;const raf=window.requestAnimationFrame||((fn)=>{fn();return 0});outputFrame=raf(()=>{outputFrame=0;output()})}
-function prepareCompactSkin(scale){
-  const skin=structuredClone(window.WaveSkin.default),defs=skin.find(node=>Array.isArray(node)&&node[0]==='defs');
-  for(const glyph of defs.slice(1)){
-    const id=glyph[1]?.id;
-    for(const node of glyph.slice(2))if(node[0]==='path'){
-      node[1]['vector-effect']='non-scaling-stroke';
-    }
-    if(id==='Pclk'||id==='Nclk')glyph[2][1].transform=`scale(${Math.sqrt(scale)} 1)`;
-  }
-  window.WaveSkin.scratchCompact=skin;
-}
 function renderDiagram(value){const target=$('#diagram');target.innerHTML='<div id="WaveDrom_Display_0"></div>';if(!window.WaveDrom){target.textContent='WaveDrom을 불러오지 못했습니다. 인터넷 연결을 확인하세요.';return}const scale=value.config?.hscale||1;
-  if(scale>1&&window.WaveSkin){prepareCompactSkin(scale);value={...value,config:{...value.config,skin:'scratchCompact',scratchCompact:true}}}
+  if(scale>1)value={...value,config:{...value.config,scratchCompact:true}};
   window.WaveDrom.RenderWaveForm(0,value,'WaveDrom_Display_');const svg=target.querySelector('svg');if(svg){svg.setAttribute('role','img');svg.setAttribute('aria-label','WaveDrom 타이밍 다이어그램')}}
 const PREVIEW_ZOOM=1.35;
 function popoutDocument(){
