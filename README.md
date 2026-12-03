@@ -1,5 +1,7 @@
 # ScratchDrom
 
+![ScratchDrom 2.0.0 티저: DDR Timing Editor](docs/assets/scratchdrom-v2-teaser.webp)
+
 블록을 배치해 공식 WaveDrom SVG 타이밍 다이어그램을 만드는 Windows 데스크톱 앱입니다. 설치 후 Python, Node.js, 브라우저 서버 또는 인터넷 연결이 필요하지 않습니다.
 
 ## 주요 기능
@@ -176,3 +178,7 @@ npm run dist:win
 ### 새 창이 열리지 않음
 
 앱을 최신 버전으로 업데이트한 후 다시 실행합니다. 브라우저에서 소스를 직접 연 경우에는 팝업 허용이 필요할 수 있습니다.
+
+## 서드파티 라이선스
+
+번들에 포함된 [WaveDrom 3.5.0](https://github.com/wavedrom/wavedrom/tree/69615358735d6b444314e2c0696d5e47821a36af) 렌더러와 기본 테마는 MIT 라이선스를 따릅니다. [원문 및 저작권 고지](dist/vendor/WaveDrom-LICENSE.txt)는 소스와 새 Windows 빌드의 `dist/vendor`에 포함됩니다.
