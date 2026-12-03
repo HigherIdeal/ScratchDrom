@@ -24,6 +24,7 @@ globalThis.location={href:'file:///ScratchDrom/dist/index.html'};
 let rendered;
 globalThis.window={WaveDrom:{RenderWaveForm(index,source,output){rendered={index,source,output}}}};
 
+await import('./dist/timing.js');
 await import('./dist/app.js');
 const html=await readFile(new URL('./dist/index.html',import.meta.url),'utf8');
 const app=await readFile(new URL('./dist/app.js',import.meta.url),'utf8');
@@ -157,3 +158,48 @@ assert.equal(clipboardImage,image);
 assert.throws(()=>writePng({senderFrame:{url:'about:blank',parent:null}},png),/Invalid clipboard request/);
 assert.throws(()=>writePng(sender,new ArrayBuffer(16)),/Expected PNG/);
 console.log('Preview help and native PNG clipboard request: ok');
+
+// Quarter/eighth-cycle lanes must share one time base with base-cycle ticks.
+const ticks = lane => {
+  let prev;
+  return [...lane.wave].map((ch,i) => {
+    const level=ch==='.' ? prev : ch;
+    const result=level===prev?null:[i*(lane.period||1),level];
+    prev=level;
+    return result;
+  }).filter(Boolean);
+};
+const {restoreExample,source}=window.WaveCanvas;
+for(const kind of ['read','write']){
+  restoreExample(kind);
+  const ddr=source(), [ck,,dqs,dq]=ddr.signal;
+  const phase=kind==='write'?.25:0;
+  assert.equal(ddr.config.hscale,kind==='write'?4:2);
+  assert.equal(elements.get('#snap').value,'0.25');
+  assert.equal(ck.wave.length*ck.period,9);
+  const strobe=ticks(dqs).filter(([t])=>t>=3+phase&&t<7).map(([t,value])=>[t,value]);
+  assert.deepEqual(strobe,Array.from({length:8},(_,i)=>[3+phase+i/2,i%2?'l':'h']));
+  assert.deepEqual(ticks(dq).filter(([,v])=>v==='5'||v==='6').map(([t])=>t),strobe.map(([t])=>t-phase));
+  assert.deepEqual(dq.data,Array.from({length:8},(_,i)=>(kind==='write'?'W':'R')+i));
+}
+window.WaveCanvas.undo();
+assert.equal(source().signal[3].data[0],'R0');
+restoreExample();
+assert.equal(source().config,undefined);
+
+const custom=['negclock',0,6,'',null,{divide:2,phase:.125,first:.75}];
+const fractional=[{name:'÷2 negedge',blocks:[custom]},{name:'DQ',blocks:[['data',.375,.5,'D','7']]}];
+const mixed=buildSource(fractional,[{from:[0,.125],to:[1,.375],label:'¼ T'}],6);
+assert.equal(mixed.config.hscale,8);
+assert.equal(mixed.signal[0].period,.125);
+assert.deepEqual(ticks(mixed.signal[0]).slice(0,5),[[0,'h'],[.125,'l'],[.875,'h'],[2.125,'l'],[2.875,'h']]);
+assert.deepEqual(ticks(mixed.signal[1]).slice(0,3),[[0,'z'],[.375,'7'],[.875,'z']]);
+assert.equal(mixed.signal[0].node.indexOf('a'),1);
+assert.equal(mixed.signal[1].node.indexOf('b'),3);
+assert.deepEqual(mixed.edge,['a~>b ¼ T']);
+const partial=copyRange(fractional,[],{top:0,bottom:1,left:.375,right:1.5});
+assert.equal(partial.blockRows[0][1][5].phase,1.75);
+const rangeTarget=[];
+pasteRange(rangeTarget,[],partial,0,.25);
+assert.deepEqual(ticks(buildSource(rangeTarget,[],4).signal[0]).slice(0,3),[[0,'z'],[.25,'l'],[.75,'h']]);
+assert.deepEqual(window.WaveCanvas.resizeBlock(0,1,-63,'right',72,.125),[0,.125]);
