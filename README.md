@@ -23,4 +23,6 @@
 
 더 자세한 조작법은 앱 상단의 **도움말**에서 확인할 수 있습니다.
 
-[WaveDrom 라이선스 및 저작권 고지](dist/vendor/WaveDrom-LICENSE.txt)
+## 라이선스
+
+ScratchDrom은 [MIT 라이선스](LICENSE)로 배포됩니다. 번들에 포함된 WaveDrom에는 [기존 라이선스와 저작권 고지](dist/vendor/WaveDrom-LICENSE.txt)가 적용됩니다.
