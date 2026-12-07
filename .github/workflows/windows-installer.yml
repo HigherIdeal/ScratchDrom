@@ -1,4 +1,4 @@
-name: ScratchDrom Windows portable
+name: ScratchDrom Windows x64
 
 on:
   workflow_dispatch:
@@ -22,9 +22,18 @@ jobs:
           cache: npm
       - run: npm ci
       - run: node fluent/build.cjs
-      - run: npx --no-install electron-builder --projectDir fluent/windows/app --win portable --x64 --publish never
+      - run: npx --no-install electron-builder --projectDir fluent/windows/app --win dir --x64 --publish never
+      - name: Test Windows executable and make ZIP
+        shell: pwsh
+        run: |
+          $app = "fluent/windows/out/win-unpacked"
+          Copy-Item fluent/windows/scratchdrom-cli.cmd,fluent/windows/agent-example.json $app
+          node fluent/windows/cli-test.cjs "$app/ScratchDrom.exe"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $version = (Get-Content fluent/windows/app/package.json -Raw | ConvertFrom-Json).version
+          Compress-Archive "$app/*" "fluent/windows/out/ScratchDrom-$version-Windows-x64.zip"
       - uses: actions/upload-artifact@v4
         with:
           name: ScratchDrom-Windows-x64
-          path: fluent/windows/out/ScratchDrom-*-Windows-x64.exe
+          path: fluent/windows/out/ScratchDrom-*-Windows-x64.zip
           if-no-files-found: error

@@ -1,0 +1,248 @@
+'use strict';
+const fs = require('node:fs/promises');
+const path = require('node:path');
+const {randomUUID} = require('node:crypto');
+const VERSION = require('./package.json').version;
+const MAX = 8_000_000;
+const own = (o,k) => Object.hasOwn(o,k);
+const obj = o => o !== null && typeof o === 'object' && !Array.isArray(o);
+const pack = project => ({format:'ScratchDrom',version:1,project});
+function need(test,message){if(!test) throw Error(message);}
+
+const commands={
+  inspect:'inspect --project diagram.json',
+  apply:'apply --request edits.json [--project diagram.json] [--dry-run | --out next.json]',
+  export:'export --project diagram.json --out figure.png|figure.svg|figure.wave.json [--replace]',
+  schema:'schema'
+};
+const blockOptions={
+  clock:{freq:1,duty:50,negative:false,edge:true,clockShape:'square',slew:20,differential:false,dash:'none'},
+  signal:{value:'1'},bus:{value:'',color:5,fill:null},special:{value:'x',zStyle:'slope'},
+  text:{value:'',ink:'#263141',fill:null},pwl:{from:0,to:1,ink:'#634caa',points:null}
+};
+const arrowDefaults={style:'straight',heads:'end',label:'',ink:'#344b66',lineStyle:'solid',order:'front',magnet:'snap',bend:-.45};
+const example={protocol:1,name:'Fast clock + delayed DQ',end:4,marks:{READ:1},ops:[
+  {op:'row.put',id:'ck',name:'CLK'},{op:'row.put',id:'fast',name:'CLK ×8'},{op:'row.put',id:'dq',name:'DQ'},
+  {op:'block.put',id:'clk',row:'ck',kind:'clock',start:0,end:'END'},
+  {op:'block.put',id:'clk8',row:'fast',kind:'clock',start:0,end:'END',freq:8,edge:false},
+  {op:'block.put',id:'x',row:'dq',kind:'special',start:0,end:'READ+1/8T',value:'x'},
+  {op:'block.put',id:'data',row:'dq',kind:'bus',start:'READ+1/8T',end:'END',value:'D0',color:5}
+]};
+const schema = {
+ protocol:1,commands,
+ request:{protocol:1,name:'optional ≤120-character title',end:'integer maximum/reference END in T; required for new projects',marks:'optional object of named numeric times within [0,END]',ops:'ordered array; all edits validated before writing'},
+ time:'Numbers in T, or a mark with optional shift e.g. READ+1/8T, END-0.25T. All rows share the axis. Export crops to actual diagram bounds like the GUI. Use an explicit X/Z/hold (= same value) to occupy empty time.',
+ operations:{
+  'row.put':{required:['id'],options:['name','differentialNames','index (0-based)']},
+  'row.delete':{required:['id'],note:'also deletes arrows referencing the row or its blocks'},
+  'block.put':{required:['id','row, kind, start, end when inserting'],options:['phase (T, offsets both start/end)','border (#RRGGBB)', 'kind-specific fields below'],note:'IDs are stable; editing either end retains the other endpoint unless specified'},
+  'block.delete':{required:['id'],note:'requires deleting attached arrows first'},
+  'arrow.put':{required:['id','a and b when inserting'],options:{...arrowDefaults,index:'0-based arrow order'},endpoints:[{block:'block id',anchor:'left|right|top|bottom|center'},{row:'row id',time:'time',offset:'optional -0.5..0.5'}]},
+  'arrow.delete':{required:['id']},
+  'display.set':{options:{fontPt:'6–24 or null to reset',gapPt:'0–36 or null to reset'}}
+ },
+ blockOptions, enumValues:{
+   freq:[8,4,2,1,.5,.25,.125],clockShape:['square','slew'],dash:['none','t','c','both'],
+   signal:['0','1'],special:['x','z','u','d','|'],zStyle:['slope','step'],color:[2,3,4,5,6,7,8,9],
+   style:['straight','curve','elbow','step','measure'],heads:['start','end','both','none'],
+   lineStyle:['solid','dashed','dotted'],order:['front','back'],magnet:['snap','free']
+ }, example
+};
+const help=`ScratchDrom ${VERSION} · local CLI (protocol 1)
+${Object.values(commands).map(s=>'  scratchdrom-cli '+s).join('\n')}
+  scratchdrom-cli --help | <command> --help
+Agents: invoke ScratchDrom.exe --cli <command> with stdout/stderr piped, or use
+scratchdrom-cli.cmd from a Windows shell. stdout: one JSON object, no image data.
+Exit 0 on success, 1 on error. Use schema for options and a complete example.
+Project and request use UTF-8 JSON files. Relative paths resolve from the caller's cwd.`;
+
+async function json(file){
+ const f=await fs.open(path.resolve(file),'r');
+ try{
+  const buf=Buffer.alloc(MAX+1);
+  let n=0;
+  while(n<buf.length){
+   const {bytesRead}=await f.read(buf,n,buf.length-n,null);
+   if(!bytesRead)break;
+   n+=bytesRead;
+  }
+  need(n<=MAX,'JSON file exceeds 8 MB.');
+  return JSON.parse(buf.subarray(0,n).toString('utf8').replace(/^\uFEFF/,''));
+ }finally{await f.close();}
+}
+async function output(file, data, replace=false){
+ const dst=path.resolve(file),tmp=path.join(path.dirname(dst),'.scratchdrom-'+randomUUID()+'.tmp');
+ try{
+  await fs.writeFile(tmp,data,{flag:'wx'});
+  if(replace) await fs.rename(tmp,dst);
+  else await fs.link(tmp,dst); // publish without replacing a concurrent writer
+ }finally{await fs.unlink(tmp).catch(()=>{});}
+ return dst;
+}
+function time(v,marks){
+ if(typeof v==='number'){need(Number.isFinite(v),'Non-finite time.');return v;}
+ const m=typeof v==='string'&&/^([A-Za-z][\w]*)(?:([+-])(\d+(?:\.\d+)?)(?:\/(\d+))?T?)?$/.exec(v);
+ need(m&&own(marks,m[1])&&(!m[4]||+m[4]>0),'Invalid time or unknown mark: '+v);
+ return marks[m[1]]+(m[2]?(m[2]==='+'?1:-1)*(+m[3])/(m[4]?+m[4]:1):0);
+}
+const isId=v=>typeof v==='string'&&/^[a-z0-9-]{1,50}$/i.test(v);
+function fields(o,keys){need(obj(o),'Expected a JSON object.');for(const k of Object.keys(o))need(keys.includes(k),'Unknown field: '+k);}
+const styleOpts=['border','phase'];
+function apply(p,r){
+ fields(r,['protocol','name','end','marks','ops']);
+ need(r.protocol===1 && Array.isArray(r.ops),'Expected protocol:1 and ops array.');
+ const end=r.end??p?.cycles;
+ need(Number.isInteger(end)&&end>0&&end<=100000,'END must be an integer from 1 to 100000 T.');
+ const marks=Object.assign(Object.create(null),{END:end});
+ if(own(r,'marks')){
+  need(obj(r.marks),'marks must be an object.');
+  for(const [k,v] of Object.entries(r.marks)){
+   need(/^[A-Za-z]\w*$/.test(k)&&k!=='END'&&typeof v==='number'&&v>=0&&v<=end,'Invalid mark: '+k);
+   marks[k]=v;
+  }
+ }
+ p=p?structuredClone(p):{name:'제목 없는 타이밍도',cycles:end,lanes:[],arrows:[]};
+ if(own(r,'name'))p.name=r.name;
+ p.cycles=end;
+ const row=id=>p.lanes.find(l=>l.id===id);
+ const locate=id=>{for(const l of p.lanes){const b=l.blocks.find(x=>x.id===id);if(b)return [l,b];}return [];};
+ const values=(o,keys)=>Object.fromEntries(keys.filter(k=>own(o,k)).map(k=>[k,o[k]]));
+ const endpoint=e=>{
+  if(own(e,'block')){
+   fields(e,['block','anchor']);
+   need(isId(e.block)&&['left','right','center','top','bottom'].includes(e.anchor),'Expected a block id and valid anchor.');
+   return {block:e.block,anchor:e.anchor};
+  }
+  fields(e,['row','time','offset']);
+  return {lane:e.row,time:time(e.time,marks),...(own(e,'offset')?{offset:e.offset}:{})};
+ };
+ for(const [i,o] of r.ops.entries()){
+  try {
+   need(obj(o),'Operation must be an object.');
+   if(o.op!=='display.set')need(isId(o.id),'Expected a stable id (letters, digits, hyphens).');
+   switch(o.op){
+    case 'row.put':{
+     fields(o,['op','id','name','differentialNames','index']);
+     let l=row(o.id);
+     if(!l){l={id:o.id,name:o.id,blocks:[]};p.lanes.push(l);}
+     Object.assign(l,values(o,['name','differentialNames']));
+     if(own(o,'index')){
+      need(Number.isInteger(o.index)&&o.index>=0&&o.index<p.lanes.length,'Row index is out of range.');
+      p.lanes.splice(p.lanes.indexOf(l),1);p.lanes.splice(o.index,0,l);
+     }
+     break;
+    }
+    case 'row.delete':{
+     fields(o,['op','id']);const l=row(o.id);need(l,'Unknown row: '+o.id);
+     const gone=new Set(l.blocks.map(b=>b.id));
+     p.lanes=p.lanes.filter(x=>x!==l);
+     p.arrows=p.arrows.filter(a=>![a.a,a.b].some(e=>e.lane===l.id||gone.has(e.block)));
+     break;
+    }
+    case 'block.put':{
+     const [old,b]=locate(o.id),l=own(o,'row')?row(o.row):old,kind=o.kind??b?.kind;
+     need(l,'Unknown or missing row: '+o.row);
+     need(own(blockOptions,kind),'Unknown or missing block kind.');
+     const keys=[...Object.keys(blockOptions[kind]),...styleOpts];
+     fields(o,['op','id','row','kind','start','end',...keys]);
+     const start=own(o,'start')?time(o.start,marks):b?.start;
+     const stop=own(o,'end')?time(o.end,marks):b&&b.start+b.len;
+     need(Number.isFinite(start)&&Number.isFinite(stop)&&stop-start>=1/16-1e-9,'Expected start < end and length ≥ 1/16T.');
+     const block={value:'',phase:0,...blockOptions[kind],...(b?.kind===kind?b:null),...values(o,keys),kind,id:o.id,start,len:stop-start};
+     need(typeof block.phase==='number'&&block.phase>=0&&block.phase<=32,'Phase must be 0–32T.');
+     if(kind==='pwl'&&block.points!=null)need(Array.isArray(block.points)&&block.points.length>=2&&block.points.length<=256&&block.points.every(v=>typeof v==='number'&&v>=0&&v<=1),'PWL points must contain 2–256 levels in 0–1.');
+     if(old===l)l.blocks.splice(l.blocks.indexOf(b),1,block);
+     else {if(old)old.blocks.splice(old.blocks.indexOf(b),1);l.blocks.push(block);}
+     break;
+    }
+    case 'block.delete':{
+     fields(o,['op','id']);const [l,b]=locate(o.id);need(l,'Unknown block: '+o.id);
+     l.blocks.splice(l.blocks.indexOf(b),1);break;
+    }
+    case 'arrow.put':{
+     fields(o,['op','id','a','b','index',...Object.keys(arrowDefaults)]);
+     const a=p.arrows.find(a=>a.id===o.id);
+     const arrow={...arrowDefaults,...a,...values(o,Object.keys(arrowDefaults)),id:o.id};
+     if(own(o,'a'))arrow.a=endpoint(o.a);
+     if(own(o,'b'))arrow.b=endpoint(o.b);
+     need(arrow.a&&arrow.b,'Missing arrow endpoints.');
+     if(a)p.arrows.splice(p.arrows.indexOf(a),1,arrow);else p.arrows.push(arrow);
+     if(own(o,'index')){
+      need(Number.isInteger(o.index)&&o.index>=0&&o.index<p.arrows.length,'Arrow index is out of range.');
+      p.arrows.splice(p.arrows.indexOf(arrow),1);p.arrows.splice(o.index,0,arrow);
+     }
+     break;
+    }
+    case 'arrow.delete':{
+     fields(o,['op','id']);need(p.arrows.some(a=>a.id===o.id),'Unknown arrow: '+o.id);
+     p.arrows=p.arrows.filter(a=>a.id!==o.id);break;
+    }
+    case 'display.set':{
+     fields(o,['op','fontPt','gapPt']);const d={...p.display,...values(o,['fontPt','gapPt'])};
+     for(const k of ['fontPt','gapPt'])if(d[k]==null)delete d[k];
+     if(Object.keys(d).length)p.display=d;else delete p.display;
+     break;
+    }
+    default:throw Error('Unknown operation: '+o.op);
+   }
+  }catch(e){throw Error('ops['+i+'] '+e.message);}
+ }
+ const refs=new Map();
+ for(const l of p.lanes){
+  let prev=null;
+  for(const b of [...l.blocks].sort((a,b)=>a.start+a.phase-b.start-b.phase)){
+   const x=b.start+b.phase,y=x+b.len;
+   need(b.start>=0&&y<=end+1e-8,'Row '+l.id+' / '+b.id+': '+x+'..'+y+'T is outside 0..'+end+'T.');
+   refs.set(b.id,[l,b]);
+   if(b.kind==='text'||b.kind==='pwl')continue;
+   need(!prev||x>=prev.stop-1e-8,'Row '+l.id+': '+b.id+' overlaps '+(prev?.id??'')+' at '+x+'T.');
+   prev={id:b.id,stop:y};
+  }
+ }
+ for(const a of p.arrows)for(const e of [a.a,a.b])if(e.block){
+  const ref=refs.get(e.block);
+  need(ref,'Arrow '+a.id+' references a missing block: '+e.block+' (delete or reassign the arrow).');
+  e.lane=ref[0].id;e.time=ref[1].start+ref[1].phase;
+ }
+ return p;
+}
+const shape=p=>({name:p.name,end:p.cycles,rows:p.lanes.length,blocks:p.lanes.reduce((n,l)=>n+l.blocks.length,0),arrows:p.arrows.length});
+function parse(args,allowed,flags=[]){
+ const opts=Object.create(null);
+ for(let i=0;i<args.length;i++){
+  const arg=args[i];need(allowed.includes(arg)&&!own(opts,arg),'Unexpected or duplicate argument: '+arg);
+  opts[arg]=flags.includes(arg)?true:args[++i];
+  need(opts[arg]&&(opts[arg]===true||!opts[arg].startsWith('--')),'Missing value: '+arg);
+ }
+ return opts;
+}
+async function run(argv,render){
+ const [cmd,...args]=argv;
+ if(!cmd||cmd==='--help'||args.includes('--help'))return {help:cmd&&own(commands,cmd)?commands[cmd]+'\n\n'+help:help};
+ if(cmd==='schema'){parse(args,[]);return {data:schema};}
+ if(cmd==='inspect'){
+  const o=parse(args,['--project']);need(o['--project'],commands.inspect);
+  const file=path.resolve(o['--project']),p=await render('validate',await json(file));
+  return {path:file,...shape(p),project:pack(p)};
+ }
+ if(cmd==='apply'){
+  const o=parse(args,['--project','--request','--out','--dry-run'],['--dry-run']);
+  need(o['--request']&&Boolean(o['--out'])!==Boolean(o['--dry-run']),commands.apply);
+  if(o['--out'])need(path.extname(o['--out']).toLowerCase()==='.json','Apply output must be .json.');
+  const p=o['--project']?await render('validate',await json(o['--project'])):null;
+  const next=await render('validate',pack(apply(p,await json(o['--request']))));
+  const data=JSON.stringify(pack(next));
+  need(Buffer.byteLength(data)<=MAX,'Project exceeds 8 MB.');
+  return {...(o['--dry-run']?{dryRun:true}:{path:await output(o['--out'],data+'\n')}),...shape(next)};
+ }
+ if(cmd==='export'){
+  const o=parse(args,['--project','--out','--replace'],['--replace']);need(o['--project']&&o['--out'],commands.export);
+  const format=o['--out'].toLowerCase().endsWith('.wave.json')?'wavejson':path.extname(o['--out']).toLowerCase().slice(1);
+  need(['png','svg','wavejson'].includes(format),'Output must end in .png, .svg, or .wave.json.');
+  const d=await render('export',await json(o['--project']),format);
+  const data=Buffer.from(d,format==='png'?'base64':'utf8');
+  return {path:await output(o['--out'],data,o['--replace']),format,bytes:data.length};
+ }
+ throw Error('Unknown command: '+cmd+'. Use --help.');
+}
+module.exports={VERSION,run,apply,example};

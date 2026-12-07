@@ -403,13 +403,13 @@ function anchorPoint(block,anchor){
 function arrowEndpoint(p){
  return {lane:row(p.i).id,time:p.time,offset:p.offset||0,...(p.block?{block:p.block,anchor:p.anchor}:null)};
 }
-function syncAnchors(){
- if(!st.arrows.some(a=>a.a.block||a.b.block))return;
- const blocks=new Map(st.lanes.flatMap(l=>l.blocks.map(b=>[b.id,[l.id,b]])));
- for(const arrow of st.arrows)for(const p of [arrow.a,arrow.b]){
+function syncAnchors(project=st){
+ if(!project.arrows.some(a=>a.a.block||a.b.block))return;
+ const blocks=new Map(project.lanes.flatMap(l=>l.blocks.map(b=>[b.id,[l.id,b]])));
+ for(const arrow of project.arrows)for(const p of [arrow.a,arrow.b]){
   if(!p.block)continue;
   const entry=blocks.get(p.block);
-  if(entry){const [lane,b]=entry;Object.assign(p,{lane,...anchorPoint(b,p.anchor)});st.cycles=Math.max(st.cycles,Math.ceil(p.time));}
+  if(entry){const [lane,b]=entry;Object.assign(p,{lane,...anchorPoint(b,p.anchor)});project.cycles=Math.max(project.cycles,Math.ceil(p.time));}
   else{delete p.block;delete p.anchor;}
  }
 }
@@ -837,10 +837,14 @@ async function makePNG(source=previewSVG){
  const image=new Image(),u=URL.createObjectURL(svg);
  try{await new Promise((resolve,reject)=>{image.onload=resolve;image.onerror=()=>reject(Error('미리보기를 이미지로 변환하지 못했습니다.'));image.src=u});const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);g.drawImage(image,0,0,c.width,c.height);return await new Promise((ok,no)=>c.toBlob(b=>b?ok(b):no(Error('PNG를 만들지 못했습니다.')),'image/png'));}finally{URL.revokeObjectURL(u)}
 }
+function waveJSONBlob(){
+ const json=ScratchTiming.waveJSON(previewProject);json.scratchdrom={version:1,...st};
+ return new Blob([JSON.stringify(json,null,2)],{type:'application/json'});
+}
 async function exportType(t){try{
  if(t==='png')download(await makePNG(),'.png');
  if(t==='svg')download(svgBlob(),'.svg');
- if(t==='json'){const json=ScratchTiming.waveJSON(previewProject);json.scratchdrom={version:1,...st};download(new Blob([JSON.stringify(json,null,2)],{type:'application/json'}),'.wave.json')}
+ if(t==='json')download(waveJSONBlob(),'.wave.json');
  status(({png:'PNG',svg:'SVG',json:'WaveJSON'})[t]+' 내보냄')
  }catch(e){status(e.message)}
 }
@@ -929,6 +933,21 @@ window.addEventListener('keydown',e=>{
   if(selected||range){e.preventDefault();gesture=null;hideDrag();erase();}
  }
 });
+if(location.search==='?cli=1'){
+ globalThis.ScratchCLI=async (command,payload,output)=>{
+  if(command!=='export'){
+   const project=readProject(payload);syncAnchors(project);return project;
+  }
+  reset(readProject(payload));
+  if(!previewSVG)throw Error($('#WaveDrom_Display_0').textContent.trim()||'No renderable diagram.');
+  if(output==='svg')return await svgBlob().text();
+  if(output==='wavejson')return await waveJSONBlob().text();
+  const png=await makePNG(),bytes=new Uint8Array(await png.arrayBuffer());
+  // Base64 is confined to this local renderer bridge, never returned to the agent.
+  return bytes.toBase64();
+ };
+ return;
+}
 const starter=$('#starter-project');
 reset(starter?readProject(JSON.parse(starter.textContent)):blank());
 })();

@@ -12,5 +12,33 @@ function openEditor() {
     {action:'allow',overrideBrowserWindowOptions:{icon,autoHideMenuBar:true,webPreferences}} : {action:'deny'});
   win.loadFile(path.join(__dirname, 'index.html'));
 }
-app.whenReady().then(openEditor);
-app.on('window-all-closed', () => app.quit());
+const args=process.argv.slice(process.defaultApp?2:1);
+if(args[0]==='--cli'){
+  const {VERSION,run}=require('./cli.cjs');
+  let win, ready, watchdog;
+  async function render(command,payload,format){
+    if(!ready)ready=(async()=>{
+      await app.whenReady();
+      win=new BrowserWindow({show:false,backgroundColor:'#fff',webPreferences:{...webPreferences,backgroundThrottling:false}});
+      win.webContents.on('will-navigate',event=>event.preventDefault());
+      win.webContents.setWindowOpenHandler(()=>({action:'deny'}));
+      await win.loadFile(path.join(__dirname,'index.html'),{query:{cli:'1'}});
+    })();
+    await ready;
+    const input=[command,payload,format].map(v=>JSON.stringify(v??null)).join(',');
+    return win.webContents.executeJavaScript('ScratchCLI('+input+')');
+  }
+  let done=false;
+  function finish(message,code){
+    if(done)return;done=true;clearTimeout(watchdog);
+    process.stdout.on('error',()=>app.exit(1));
+    process.stdout.write(message+'\n',()=>app.exit(code));
+  }
+  const failed=(e,code='COMMAND_FAILED')=>finish(JSON.stringify({protocol:1,version:VERSION,ok:false,error:{code,message:e.message}}),1);
+  watchdog=setTimeout(()=>failed(Error('CLI timed out after 60 seconds.'),'TIMEOUT'),60000);
+  run(args.slice(1),render).then(r=>finish(r.help??JSON.stringify({protocol:1,version:VERSION,ok:true,...r}),0),failed);
+}else{
+  app.whenReady().then(openEditor);
+  app.on('window-all-closed',()=>app.quit());
+}
+

@@ -1,0 +1,62 @@
+{
+  "protocol": 1,
+  "name": "Fast clock + delayed DQ",
+  "end": 4,
+  "marks": {
+    "READ": 1
+  },
+  "ops": [
+    {
+      "op": "row.put",
+      "id": "ck",
+      "name": "CLK"
+    },
+    {
+      "op": "row.put",
+      "id": "fast",
+      "name": "CLK ×8"
+    },
+    {
+      "op": "row.put",
+      "id": "dq",
+      "name": "DQ"
+    },
+    {
+      "op": "block.put",
+      "id": "clk",
+      "row": "ck",
+      "kind": "clock",
+      "start": 0,
+      "end": "END"
+    },
+    {
+      "op": "block.put",
+      "id": "clk8",
+      "row": "fast",
+      "kind": "clock",
+      "start": 0,
+      "end": "END",
+      "freq": 8,
+      "edge": false
+    },
+    {
+      "op": "block.put",
+      "id": "x",
+      "row": "dq",
+      "kind": "special",
+      "start": 0,
+      "end": "READ+1/8T",
+      "value": "x"
+    },
+    {
+      "op": "block.put",
+      "id": "data",
+      "row": "dq",
+      "kind": "bus",
+      "start": "READ+1/8T",
+      "end": "END",
+      "value": "D0",
+      "color": 5
+    }
+  ]
+}
