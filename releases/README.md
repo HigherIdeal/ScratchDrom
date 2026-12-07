@@ -1,0 +1,23 @@
+# ScratchDrom 릴리스
+
+ScratchDrom은 클럭, 신호, 데이터 버스를 편집하고 WaveDrom 스타일의 타이밍도를 내보내는 오프라인 도구입니다.
+
+**[최신 버전 다운로드](https://github.com/HigherIdeal/ScratchDrom/releases/latest)**
+
+## 다운로드 선택
+
+| 목적 | 파일 | 시작 방법 |
+| --- | --- | --- |
+| Windows 앱·CLI | `Windows-x64.zip` | 전체를 풀고 `ScratchDrom.exe`를 실행합니다. CLI는 같은 폴더의 `scratchdrom-cli.cmd --help`로 시작합니다. |
+| VS Code 에이전트 | `Agent-Skill-*.vsix` | `Extensions: Install from VSIX...`로 설치한 뒤 `/scratchdrom`을 선택합니다. Windows 앱은 별도로 필요합니다. |
+| 브라우저 편집 | `Offline.html` | 브라우저에서 바로 엽니다. CLI는 포함하지 않습니다. |
+
+## 사용법
+
+- **GUI:** 왼쪽 도구를 타임라인에 끌어 놓고, 블록을 더블클릭해 옵션을 바꿉니다. 아래 미리보기에서 확인한 뒤 PNG/SVG로 내보냅니다.
+- **CLI:** `apply`로 편집 가능한 프로젝트를 만든 뒤 `export`로 이미지를 저장합니다. 성공 시 이미지 내용 대신 절대경로를 포함한 JSON을 반환합니다.
+- **VS Code:** 스킬 설치 후 에이전트에 `ScratchDrom.exe`의 전체 경로를 알려주세요. 예: “×8 클럭과 ⅛T 지연 DQ를 그리고 PNG 경로를 알려줘.”
+
+**2.3.0:** GUI와 같은 렌더러를 쓰는 CLI 및 VS Code 스킬을 추가했습니다. 블록·화살표 우클릭 서식과 기존 파형 패치를 포함합니다.
+
+[전체 사용법과 CLI 예시](../README.md#cli--ai-에이전트) · [이전 릴리스](https://github.com/HigherIdeal/ScratchDrom/releases)
