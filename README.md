@@ -6,7 +6,7 @@
 
 ## 실행
 
-2.3부터는 Windows x64 ZIP 전체를 풀고 `ScratchDrom.exe`를 실행하세요. 설치는 필요 없고, 옆의 DLL과 `resources` 폴더는 그대로 두세요. EXE는 서명되지 않아 Windows 보안 정책에 따라 실행이 차단될 수 있습니다. 오프라인 HTML은 브라우저에서 사용할 수 있지만 CLI는 포함하지 않습니다.
+[최신 릴리스](https://github.com/HigherIdeal/ScratchDrom/releases/latest)의 Windows x64 단일 EXE는 바로 실행할 수 있습니다. CLI와 VS Code 스킬을 쓰려면 Windows x64 ZIP을 통째로 풀고 DLL과 `resources` 폴더를 그대로 두세요. EXE는 서명되지 않아 Windows 보안 정책에 따라 실행이 차단될 수 있습니다. 오프라인 HTML은 브라우저에서 사용할 수 있지만 CLI는 포함하지 않습니다.
 
 ## 빠른 시작
 
@@ -47,9 +47,9 @@
 ```sh
 npm ci
 node fluent/build.cjs
-npx --no-install electron-builder --projectDir fluent/windows/app --win dir --x64 --publish never
+npx --no-install electron-builder --projectDir fluent/windows/app --win portable --x64 --publish never
 ```
 
-HTML은 `fluent/ScratchDrom-Fluent-Prototype.html`, GUI/CLI 겸용 EXE와 런타임은 `fluent/windows/out/win-unpacked/`에 생성됩니다. 기존 2.0.x 소스와 릴리스는 이전 태그에서 확인할 수 있습니다.
+단일 EXE는 `fluent/windows/out/`에 생성됩니다. 에이전트·CLI용 폴더가 필요하면 마지막 명령의 `--win portable`을 `--win dir`로 바꾸세요. 결과는 `fluent/windows/out/win-unpacked/`에 생깁니다. 셸용 래퍼와 예제가 필요하면 `fluent/windows/`의 `scratchdrom-cli.cmd`와 `agent-example.json`을 그 폴더에 복사하세요. 기존 2.0.x 소스와 릴리스는 이전 태그에서 확인할 수 있습니다.
 
 [WaveDrom 라이선스 및 저작권 고지](dist/vendor/WaveDrom-LICENSE.txt)

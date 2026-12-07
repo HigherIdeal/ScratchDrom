@@ -8,7 +8,8 @@ ScratchDrom은 클럭, 신호, 데이터 버스를 편집하고 WaveDrom 스타�
 
 | 목적 | 파일 | 시작 방법 |
 | --- | --- | --- |
-| Windows 앱·CLI | `Windows-x64.zip` | 전체를 풀고 `ScratchDrom.exe`를 실행합니다. CLI는 같은 폴더의 `scratchdrom-cli.cmd --help`로 시작합니다. |
+| Windows 앱만 사용 | `Windows-x64.exe` | 단일 포터블 EXE를 바로 실행합니다. |
+| Windows CLI·에이전트 | `Windows-x64.zip` | 전체를 풀고 `ScratchDrom.exe`를 실행합니다. CLI는 같은 폴더의 `scratchdrom-cli.cmd --help`로 시작합니다. |
 | VS Code 에이전트 | `Agent-Skill-*.vsix` | `Extensions: Install from VSIX...`로 설치한 뒤 `/scratchdrom`을 선택합니다. Windows 앱은 별도로 필요합니다. |
 | 브라우저 편집 | `Offline.html` | 브라우저에서 바로 엽니다. CLI는 포함하지 않습니다. |
 
