@@ -1,0 +1,1088 @@
+{
+  "format": "ScratchDrom",
+  "version": 1,
+  "project": {
+    "name": "Pseudo Channel Mode",
+    "cycles": 19,
+    "lanes": [
+      {
+        "id": "title",
+        "name": " ",
+        "blocks": [
+          {
+            "id": "demo-1",
+            "kind": "text",
+            "start": 0.25,
+            "len": 5.5,
+            "phase": 0,
+            "value": "Pseudo Channel Mode"
+          }
+        ]
+      },
+      {
+        "id": "timing",
+        "name": " ",
+        "blocks": [
+          {
+            "id": "demo-2",
+            "kind": "text",
+            "start": 0,
+            "len": 19,
+            "phase": 0,
+            "value": ""
+          }
+        ]
+      },
+      {
+        "id": "ck",
+        "name": "CK_t / CK_c",
+        "blocks": [
+          {
+            "id": "demo-3",
+            "kind": "clock",
+            "start": 0,
+            "len": 19,
+            "phase": 0,
+            "value": "",
+            "freq": 1,
+            "duty": 50,
+            "negative": false,
+            "edge": false,
+            "clockShape": "slew",
+            "slew": 25,
+            "differential": true,
+            "dash": "c"
+          }
+        ]
+      },
+      {
+        "id": "rowcmd",
+        "name": "Row CMD",
+        "blocks": [
+          {
+            "id": "demo-4",
+            "kind": "bus",
+            "start": 0,
+            "len": 1,
+            "phase": 0,
+            "value": "ACT",
+            "color": 4
+          },
+          {
+            "id": "demo-13",
+            "kind": "special",
+            "start": 1,
+            "len": 1,
+            "phase": 0,
+            "value": "z"
+          },
+          {
+            "id": "demo-5",
+            "kind": "bus",
+            "start": 2,
+            "len": 1,
+            "phase": 0,
+            "value": "ACT",
+            "color": 5
+          },
+          {
+            "id": "demo-14",
+            "kind": "special",
+            "start": 3,
+            "len": 1,
+            "phase": 0,
+            "value": "z"
+          },
+          {
+            "id": "demo-6",
+            "kind": "bus",
+            "start": 4,
+            "len": 1,
+            "phase": 0,
+            "value": "ACT",
+            "color": 7
+          },
+          {
+            "id": "demo-15",
+            "kind": "special",
+            "start": 5,
+            "len": 1,
+            "phase": 0,
+            "value": "z"
+          },
+          {
+            "id": "demo-7",
+            "kind": "bus",
+            "start": 6,
+            "len": 1,
+            "phase": 0,
+            "value": "ACT",
+            "color": 8
+          },
+          {
+            "id": "demo-16",
+            "kind": "special",
+            "start": 7,
+            "len": 1,
+            "phase": 0,
+            "value": "z"
+          },
+          {
+            "id": "demo-8",
+            "kind": "bus",
+            "start": 8,
+            "len": 1,
+            "phase": 0,
+            "value": "ACT",
+            "color": 4
+          },
+          {
+            "id": "demo-17",
+            "kind": "special",
+            "start": 9,
+            "len": 1,
+            "phase": 0,
+            "value": "z"
+          },
+          {
+            "id": "demo-9",
+            "kind": "bus",
+            "start": 10,
+            "len": 1,
+            "phase": 0,
+            "value": "ACT",
+            "color": 5
+          },
+          {
+            "id": "demo-18",
+            "kind": "special",
+            "start": 11,
+            "len": 1,
+            "phase": 0,
+            "value": "z"
+          },
+          {
+            "id": "demo-10",
+            "kind": "bus",
+            "start": 12,
+            "len": 1,
+            "phase": 0,
+            "value": "ACT",
+            "color": 7
+          },
+          {
+            "id": "demo-19",
+            "kind": "special",
+            "start": 13,
+            "len": 1,
+            "phase": 0,
+            "value": "z"
+          },
+          {
+            "id": "demo-11",
+            "kind": "bus",
+            "start": 14,
+            "len": 1,
+            "phase": 0,
+            "value": "ACT",
+            "color": 8
+          },
+          {
+            "id": "demo-20",
+            "kind": "special",
+            "start": 15,
+            "len": 1,
+            "phase": 0,
+            "value": "z"
+          },
+          {
+            "id": "demo-12",
+            "kind": "bus",
+            "start": 16,
+            "len": 1,
+            "phase": 0,
+            "value": "ACT",
+            "color": 4
+          },
+          {
+            "id": "demo-21",
+            "kind": "special",
+            "start": 17,
+            "len": 2,
+            "phase": 0,
+            "value": "z"
+          }
+        ]
+      },
+      {
+        "id": "rowbank",
+        "name": "CH/Row Bank",
+        "blocks": [
+          {
+            "id": "demo-22",
+            "kind": "bus",
+            "start": 0,
+            "len": 1,
+            "phase": 0,
+            "value": "PC0/B0",
+            "color": 4
+          },
+          {
+            "id": "demo-31",
+            "kind": "special",
+            "start": 1,
+            "len": 1,
+            "phase": 0,
+            "value": "z"
+          },
+          {
+            "id": "demo-23",
+            "kind": "bus",
+            "start": 2,
+            "len": 1,
+            "phase": 0,
+            "value": "PC1/B0",
+            "color": 5
+          },
+          {
+            "id": "demo-32",
+            "kind": "special",
+            "start": 3,
+            "len": 1,
+            "phase": 0,
+            "value": "z"
+          },
+          {
+            "id": "demo-24",
+            "kind": "bus",
+            "start": 4,
+            "len": 1,
+            "phase": 0,
+            "value": "PC0/B1",
+            "color": 7
+          },
+          {
+            "id": "demo-33",
+            "kind": "special",
+            "start": 5,
+            "len": 1,
+            "phase": 0,
+            "value": "z"
+          },
+          {
+            "id": "demo-25",
+            "kind": "bus",
+            "start": 6,
+            "len": 1,
+            "phase": 0,
+            "value": "PC1/B1",
+            "color": 8
+          },
+          {
+            "id": "demo-34",
+            "kind": "special",
+            "start": 7,
+            "len": 1,
+            "phase": 0,
+            "value": "z"
+          },
+          {
+            "id": "demo-26",
+            "kind": "bus",
+            "start": 8,
+            "len": 1,
+            "phase": 0,
+            "value": "PC0/B0",
+            "color": 4
+          },
+          {
+            "id": "demo-35",
+            "kind": "special",
+            "start": 9,
+            "len": 1,
+            "phase": 0,
+            "value": "z"
+          },
+          {
+            "id": "demo-27",
+            "kind": "bus",
+            "start": 10,
+            "len": 1,
+            "phase": 0,
+            "value": "PC1/B0",
+            "color": 5
+          },
+          {
+            "id": "demo-36",
+            "kind": "special",
+            "start": 11,
+            "len": 1,
+            "phase": 0,
+            "value": "z"
+          },
+          {
+            "id": "demo-28",
+            "kind": "bus",
+            "start": 12,
+            "len": 1,
+            "phase": 0,
+            "value": "PC0/B1",
+            "color": 7
+          },
+          {
+            "id": "demo-37",
+            "kind": "special",
+            "start": 13,
+            "len": 1,
+            "phase": 0,
+            "value": "z"
+          },
+          {
+            "id": "demo-29",
+            "kind": "bus",
+            "start": 14,
+            "len": 1,
+            "phase": 0,
+            "value": "PC1/B1",
+            "color": 8
+          },
+          {
+            "id": "demo-38",
+            "kind": "special",
+            "start": 15,
+            "len": 1,
+            "phase": 0,
+            "value": "z"
+          },
+          {
+            "id": "demo-30",
+            "kind": "bus",
+            "start": 16,
+            "len": 1,
+            "phase": 0,
+            "value": "PC0/B0",
+            "color": 4
+          },
+          {
+            "id": "demo-39",
+            "kind": "special",
+            "start": 17,
+            "len": 2,
+            "phase": 0,
+            "value": "z"
+          }
+        ]
+      },
+      {
+        "id": "colcmd",
+        "name": "Col CMD",
+        "blocks": [
+          {
+            "id": "demo-55",
+            "kind": "special",
+            "start": 0,
+            "len": 2,
+            "phase": 0,
+            "value": "z"
+          },
+          {
+            "id": "demo-40",
+            "kind": "bus",
+            "start": 2,
+            "len": 1,
+            "phase": 0,
+            "value": "RD",
+            "color": 3
+          },
+          {
+            "id": "demo-41",
+            "kind": "bus",
+            "start": 3,
+            "len": 1,
+            "phase": 0,
+            "value": "RD",
+            "color": 3
+          },
+          {
+            "id": "demo-42",
+            "kind": "bus",
+            "start": 4,
+            "len": 1,
+            "phase": 0,
+            "value": "WR",
+            "color": 4
+          },
+          {
+            "id": "demo-43",
+            "kind": "bus",
+            "start": 5,
+            "len": 1,
+            "phase": 0,
+            "value": "WR",
+            "color": 4
+          },
+          {
+            "id": "demo-44",
+            "kind": "bus",
+            "start": 6,
+            "len": 1,
+            "phase": 0,
+            "value": "RD",
+            "color": 3
+          },
+          {
+            "id": "demo-45",
+            "kind": "bus",
+            "start": 7,
+            "len": 1,
+            "phase": 0,
+            "value": "RD",
+            "color": 3
+          },
+          {
+            "id": "demo-46",
+            "kind": "bus",
+            "start": 8,
+            "len": 1,
+            "phase": 0,
+            "value": "WR",
+            "color": 4
+          },
+          {
+            "id": "demo-47",
+            "kind": "bus",
+            "start": 9,
+            "len": 1,
+            "phase": 0,
+            "value": "WR",
+            "color": 4
+          },
+          {
+            "id": "demo-48",
+            "kind": "bus",
+            "start": 10,
+            "len": 1,
+            "phase": 0,
+            "value": "RD",
+            "color": 3
+          },
+          {
+            "id": "demo-49",
+            "kind": "bus",
+            "start": 11,
+            "len": 1,
+            "phase": 0,
+            "value": "RD",
+            "color": 3
+          },
+          {
+            "id": "demo-50",
+            "kind": "bus",
+            "start": 12,
+            "len": 1,
+            "phase": 0,
+            "value": "WR",
+            "color": 4
+          },
+          {
+            "id": "demo-51",
+            "kind": "bus",
+            "start": 13,
+            "len": 1,
+            "phase": 0,
+            "value": "WR",
+            "color": 4
+          },
+          {
+            "id": "demo-52",
+            "kind": "bus",
+            "start": 14,
+            "len": 1,
+            "phase": 0,
+            "value": "RD",
+            "color": 3
+          },
+          {
+            "id": "demo-53",
+            "kind": "bus",
+            "start": 15,
+            "len": 1,
+            "phase": 0,
+            "value": "RD",
+            "color": 3
+          },
+          {
+            "id": "demo-54",
+            "kind": "bus",
+            "start": 16,
+            "len": 1,
+            "phase": 0,
+            "value": "WR",
+            "color": 4
+          },
+          {
+            "id": "demo-56",
+            "kind": "special",
+            "start": 17,
+            "len": 2,
+            "phase": 0,
+            "value": "z"
+          }
+        ]
+      },
+      {
+        "id": "colbank",
+        "name": "CH/Col Bank",
+        "blocks": [
+          {
+            "id": "demo-72",
+            "kind": "special",
+            "start": 0,
+            "len": 2,
+            "phase": 0,
+            "value": "z"
+          },
+          {
+            "id": "demo-57",
+            "kind": "bus",
+            "start": 2,
+            "len": 1,
+            "phase": 0,
+            "value": "PC0/B0",
+            "color": 4
+          },
+          {
+            "id": "demo-58",
+            "kind": "bus",
+            "start": 3,
+            "len": 1,
+            "phase": 0,
+            "value": "PC1/B0",
+            "color": 5
+          },
+          {
+            "id": "demo-59",
+            "kind": "bus",
+            "start": 4,
+            "len": 1,
+            "phase": 0,
+            "value": "PC0/B1",
+            "color": 7
+          },
+          {
+            "id": "demo-60",
+            "kind": "bus",
+            "start": 5,
+            "len": 1,
+            "phase": 0,
+            "value": "PC1/B1",
+            "color": 8
+          },
+          {
+            "id": "demo-61",
+            "kind": "bus",
+            "start": 6,
+            "len": 1,
+            "phase": 0,
+            "value": "PC0/B0",
+            "color": 4
+          },
+          {
+            "id": "demo-62",
+            "kind": "bus",
+            "start": 7,
+            "len": 1,
+            "phase": 0,
+            "value": "PC1/B0",
+            "color": 5
+          },
+          {
+            "id": "demo-63",
+            "kind": "bus",
+            "start": 8,
+            "len": 1,
+            "phase": 0,
+            "value": "PC0/B1",
+            "color": 7
+          },
+          {
+            "id": "demo-64",
+            "kind": "bus",
+            "start": 9,
+            "len": 1,
+            "phase": 0,
+            "value": "PC1/B1",
+            "color": 8
+          },
+          {
+            "id": "demo-65",
+            "kind": "bus",
+            "start": 10,
+            "len": 1,
+            "phase": 0,
+            "value": "PC0/B0",
+            "color": 4
+          },
+          {
+            "id": "demo-66",
+            "kind": "bus",
+            "start": 11,
+            "len": 1,
+            "phase": 0,
+            "value": "PC1/B0",
+            "color": 5
+          },
+          {
+            "id": "demo-67",
+            "kind": "bus",
+            "start": 12,
+            "len": 1,
+            "phase": 0,
+            "value": "PC0/B1",
+            "color": 7
+          },
+          {
+            "id": "demo-68",
+            "kind": "bus",
+            "start": 13,
+            "len": 1,
+            "phase": 0,
+            "value": "PC1/B1",
+            "color": 8
+          },
+          {
+            "id": "demo-69",
+            "kind": "bus",
+            "start": 14,
+            "len": 1,
+            "phase": 0,
+            "value": "PC0/B0",
+            "color": 4
+          },
+          {
+            "id": "demo-70",
+            "kind": "bus",
+            "start": 15,
+            "len": 1,
+            "phase": 0,
+            "value": "PC1/B0",
+            "color": 5
+          },
+          {
+            "id": "demo-71",
+            "kind": "bus",
+            "start": 16,
+            "len": 1,
+            "phase": 0,
+            "value": "PC0/B1",
+            "color": 7
+          },
+          {
+            "id": "demo-73",
+            "kind": "special",
+            "start": 17,
+            "len": 2,
+            "phase": 0,
+            "value": "z"
+          }
+        ]
+      },
+      {
+        "id": "pc0",
+        "name": "PC0 · 64 DQ",
+        "blocks": [
+          {
+            "id": "demo-90",
+            "kind": "special",
+            "start": 0,
+            "len": 2.5,
+            "phase": 0,
+            "value": "z"
+          },
+          {
+            "id": "demo-74",
+            "kind": "bus",
+            "start": 2.5,
+            "len": 0.5,
+            "phase": 0,
+            "value": "D0",
+            "color": 4
+          },
+          {
+            "id": "demo-75",
+            "kind": "bus",
+            "start": 3,
+            "len": 0.5,
+            "phase": 0,
+            "value": "D1",
+            "color": 4
+          },
+          {
+            "id": "demo-76",
+            "kind": "bus",
+            "start": 3.5,
+            "len": 0.5,
+            "phase": 0,
+            "value": "D2",
+            "color": 4
+          },
+          {
+            "id": "demo-77",
+            "kind": "bus",
+            "start": 4,
+            "len": 0.5,
+            "phase": 0,
+            "value": "D3",
+            "color": 4
+          },
+          {
+            "id": "demo-91",
+            "kind": "special",
+            "start": 4.5,
+            "len": 2,
+            "phase": 0,
+            "value": "z"
+          },
+          {
+            "id": "demo-78",
+            "kind": "bus",
+            "start": 6.5,
+            "len": 0.5,
+            "phase": 0,
+            "value": "D0",
+            "color": 7
+          },
+          {
+            "id": "demo-79",
+            "kind": "bus",
+            "start": 7,
+            "len": 0.5,
+            "phase": 0,
+            "value": "D1",
+            "color": 7
+          },
+          {
+            "id": "demo-80",
+            "kind": "bus",
+            "start": 7.5,
+            "len": 0.5,
+            "phase": 0,
+            "value": "D2",
+            "color": 7
+          },
+          {
+            "id": "demo-81",
+            "kind": "bus",
+            "start": 8,
+            "len": 0.5,
+            "phase": 0,
+            "value": "D3",
+            "color": 7
+          },
+          {
+            "id": "demo-92",
+            "kind": "special",
+            "start": 8.5,
+            "len": 2,
+            "phase": 0,
+            "value": "z"
+          },
+          {
+            "id": "demo-82",
+            "kind": "bus",
+            "start": 10.5,
+            "len": 0.5,
+            "phase": 0,
+            "value": "D0",
+            "color": 4
+          },
+          {
+            "id": "demo-83",
+            "kind": "bus",
+            "start": 11,
+            "len": 0.5,
+            "phase": 0,
+            "value": "D1",
+            "color": 4
+          },
+          {
+            "id": "demo-84",
+            "kind": "bus",
+            "start": 11.5,
+            "len": 0.5,
+            "phase": 0,
+            "value": "D2",
+            "color": 4
+          },
+          {
+            "id": "demo-85",
+            "kind": "bus",
+            "start": 12,
+            "len": 0.5,
+            "phase": 0,
+            "value": "D3",
+            "color": 4
+          },
+          {
+            "id": "demo-93",
+            "kind": "special",
+            "start": 12.5,
+            "len": 2,
+            "phase": 0,
+            "value": "z"
+          },
+          {
+            "id": "demo-86",
+            "kind": "bus",
+            "start": 14.5,
+            "len": 0.5,
+            "phase": 0,
+            "value": "D0",
+            "color": 7
+          },
+          {
+            "id": "demo-87",
+            "kind": "bus",
+            "start": 15,
+            "len": 0.5,
+            "phase": 0,
+            "value": "D1",
+            "color": 7
+          },
+          {
+            "id": "demo-88",
+            "kind": "bus",
+            "start": 15.5,
+            "len": 0.5,
+            "phase": 0,
+            "value": "D2",
+            "color": 7
+          },
+          {
+            "id": "demo-89",
+            "kind": "bus",
+            "start": 16,
+            "len": 0.5,
+            "phase": 0,
+            "value": "D3",
+            "color": 7
+          },
+          {
+            "id": "demo-94",
+            "kind": "special",
+            "start": 16.5,
+            "len": 2.5,
+            "phase": 0,
+            "value": "z"
+          }
+        ]
+      },
+      {
+        "id": "pc1",
+        "name": "PC1 · 64 DQ",
+        "blocks": [
+          {
+            "id": "demo-111",
+            "kind": "special",
+            "start": 0,
+            "len": 3.5,
+            "phase": 0,
+            "value": "z"
+          },
+          {
+            "id": "demo-95",
+            "kind": "bus",
+            "start": 3.5,
+            "len": 0.5,
+            "phase": 0,
+            "value": "D0",
+            "color": 5
+          },
+          {
+            "id": "demo-96",
+            "kind": "bus",
+            "start": 4,
+            "len": 0.5,
+            "phase": 0,
+            "value": "D1",
+            "color": 5
+          },
+          {
+            "id": "demo-97",
+            "kind": "bus",
+            "start": 4.5,
+            "len": 0.5,
+            "phase": 0,
+            "value": "D2",
+            "color": 5
+          },
+          {
+            "id": "demo-98",
+            "kind": "bus",
+            "start": 5,
+            "len": 0.5,
+            "phase": 0,
+            "value": "D3",
+            "color": 5
+          },
+          {
+            "id": "demo-112",
+            "kind": "special",
+            "start": 5.5,
+            "len": 2,
+            "phase": 0,
+            "value": "z"
+          },
+          {
+            "id": "demo-99",
+            "kind": "bus",
+            "start": 7.5,
+            "len": 0.5,
+            "phase": 0,
+            "value": "D0",
+            "color": 8
+          },
+          {
+            "id": "demo-100",
+            "kind": "bus",
+            "start": 8,
+            "len": 0.5,
+            "phase": 0,
+            "value": "D1",
+            "color": 8
+          },
+          {
+            "id": "demo-101",
+            "kind": "bus",
+            "start": 8.5,
+            "len": 0.5,
+            "phase": 0,
+            "value": "D2",
+            "color": 8
+          },
+          {
+            "id": "demo-102",
+            "kind": "bus",
+            "start": 9,
+            "len": 0.5,
+            "phase": 0,
+            "value": "D3",
+            "color": 8
+          },
+          {
+            "id": "demo-113",
+            "kind": "special",
+            "start": 9.5,
+            "len": 2,
+            "phase": 0,
+            "value": "z"
+          },
+          {
+            "id": "demo-103",
+            "kind": "bus",
+            "start": 11.5,
+            "len": 0.5,
+            "phase": 0,
+            "value": "D0",
+            "color": 5
+          },
+          {
+            "id": "demo-104",
+            "kind": "bus",
+            "start": 12,
+            "len": 0.5,
+            "phase": 0,
+            "value": "D1",
+            "color": 5
+          },
+          {
+            "id": "demo-105",
+            "kind": "bus",
+            "start": 12.5,
+            "len": 0.5,
+            "phase": 0,
+            "value": "D2",
+            "color": 5
+          },
+          {
+            "id": "demo-106",
+            "kind": "bus",
+            "start": 13,
+            "len": 0.5,
+            "phase": 0,
+            "value": "D3",
+            "color": 5
+          },
+          {
+            "id": "demo-114",
+            "kind": "special",
+            "start": 13.5,
+            "len": 2,
+            "phase": 0,
+            "value": "z"
+          },
+          {
+            "id": "demo-107",
+            "kind": "bus",
+            "start": 15.5,
+            "len": 0.5,
+            "phase": 0,
+            "value": "D0",
+            "color": 8
+          },
+          {
+            "id": "demo-108",
+            "kind": "bus",
+            "start": 16,
+            "len": 0.5,
+            "phase": 0,
+            "value": "D1",
+            "color": 8
+          },
+          {
+            "id": "demo-109",
+            "kind": "bus",
+            "start": 16.5,
+            "len": 0.5,
+            "phase": 0,
+            "value": "D2",
+            "color": 8
+          },
+          {
+            "id": "demo-110",
+            "kind": "bus",
+            "start": 17,
+            "len": 0.5,
+            "phase": 0,
+            "value": "D3",
+            "color": 8
+          },
+          {
+            "id": "demo-115",
+            "kind": "special",
+            "start": 17.5,
+            "len": 1.5,
+            "phase": 0,
+            "value": "z"
+          }
+        ]
+      }
+    ],
+    "arrows": [
+      {
+        "id": "tfaw",
+        "a": {
+          "lane": "timing",
+          "time": 0.25
+        },
+        "b": {
+          "lane": "timing",
+          "time": 12.25
+        },
+        "style": "measure",
+        "heads": "both",
+        "label": "tFAW (illustrative)"
+      }
+    ]
+  }
+}
