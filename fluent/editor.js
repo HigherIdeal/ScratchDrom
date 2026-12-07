@@ -230,7 +230,7 @@ function cropped(){
  st.arrows.forEach(a=>[a.a,a.b].forEach(p=>mark(rowIndex.get(p.lane),p.time,p.time)));
  if(last<0)return null;
  const span=Math.max(1/16,hi-lo);
- return {origin:lo,span,cycles:Math.ceil(span),lanes:st.lanes.slice(first,last+1).map(l=>({...l,blocks:l.blocks.map(b=>({...b,start:b.start-lo}))})),arrows:st.arrows.map(a=>({...a,a:{...a.a,time:a.a.time-lo},b:{...a.b,time:a.b.time-lo}}))};
+ return {origin:lo,span,cycles:Math.ceil(span),display:st.display,lanes:st.lanes.slice(first,last+1).map(l=>({...l,blocks:l.blocks.map(b=>({...b,start:b.start-lo}))})),arrows:st.arrows.map(a=>({...a,a:{...a.a,time:a.a.time-lo},b:{...a.b,time:a.b.time-lo}}))};
 }
 function rulerTicks(left){
  const px=zoom(),first=Math.max(0,Math.floor(left/px)-2),last=Math.min(cols-1,Math.ceil((left+(scroller.clientWidth||1366))/px)+2);
@@ -255,6 +255,8 @@ function renderGrid(){
 function render(){
  renderGrid();
  $('#name').value=st.name;
+ $('#signal-font-pt').value=st.display?.fontPt??'';
+ $('#signal-gap-pt').value=st.display?.gapPt??'';
  $('#undo').disabled=!history.length;$('#redo').disabled=!future.length;
  const mount=$('#WaveDrom_Display_0'), p=cropped(), empty=!p;
  previewProject=p;mount.classList.toggle('empty',empty);$('#preview-wrap').classList.toggle('empty',empty);previewSVG=null;
@@ -704,7 +706,7 @@ function readProject(raw){
  if(raw?.format==='ScratchDrom'&&raw.version!==1)throw Error('이 버전의 ScratchDrom 프로젝트는 지원하지 않습니다.');
  const ext=Array.isArray(raw?.signal)?raw.scratchdrom:null;
  const p=raw?.format==='ScratchDrom'&&raw.version===1?raw.project:
-  ext?.version===1?{name:ext.name||'제목 없는 타이밍도',cycles:ext.cycles,lanes:ext.lanes,arrows:ext.arrows}:null;
+  ext?.version===1?{name:ext.name||'제목 없는 타이밍도',cycles:ext.cycles,lanes:ext.lanes,arrows:ext.arrows,display:ext.display}:null;
  if(!p){
   if(Array.isArray(raw?.signal))throw Error('이 WaveJSON에는 편집 정보가 없습니다. ScratchDrom에서 저장한 프로젝트를 열어 주세요.');
   throw Error('ScratchDrom 프로젝트 파일이 아닙니다.');
@@ -713,6 +715,7 @@ function readProject(raw){
  const n=(v,a,b)=>typeof v==='number'&&Number.isFinite(v)&&v>=a&&v<=b;
  const safeId=x=>typeof x==='string'&&/^[a-z0-9-]{1,50}$/i.test(x);
  assert(typeof p.name==='string'&&p.name.length<=120&&Number.isInteger(p.cycles)&&n(p.cycles,1,MAX_T),'프로젝트 제목 또는 길이가 올바르지 않습니다.');
+ assert(p.display==null||(typeof p.display==='object'&&!Array.isArray(p.display)&&(p.display.fontPt==null||n(p.display.fontPt,6,24))&&(p.display.gapPt==null||n(p.display.gapPt,0,36))),'글자 크기 또는 행 간격이 올바르지 않습니다.');
  assert(Array.isArray(p.lanes)&&n(p.lanes.length,1,MAX_ROWS)&&Array.isArray(p.arrows),'신호 행 또는 화살표 정보가 올바르지 않습니다.');
  const ids=new Set(),register=x=>{assert(safeId(x)&&!ids.has(x),'항목 ID가 올바르지 않거나 중복되었습니다.');ids.add(x)};
  for(const l of p.lanes){
@@ -838,6 +841,19 @@ $('#popout').onclick=()=>{
  if(typeof viewer.showModal==='function'){if(!viewer.open)viewer.showModal()}else viewer.setAttribute('open','');
  status('브라우저에서 새 창을 열지 못해 현재 창에 표시했습니다.');
 };
+for(const [id,key,min,max] of [['signal-font-pt','fontPt',6,24],['signal-gap-pt','gapPt',0,36]]){
+ const field=$('#'+id);
+ field.onchange=()=>{
+  const value=field.value===''?null:valid(field.valueAsNumber,min,max,null);
+  if((st.display?.[key]??null)===value){field.value=value??'';return;}
+  change(()=>{
+   const display={...st.display};
+   if(value==null)delete display[key];else display[key]=value;
+   if(Object.keys(display).length)st.display=display;else delete st.display;
+  });
+ };
+}
+$('#reset-display').onclick=()=>{if(st.display)change(()=>delete st.display)};
 $('#close-preview-dialog').onclick=()=>{const v=$('#preview-dialog');if(typeof v.close==='function')v.close();else v.removeAttribute('open')};
 $('#copy-png').onclick=()=>clipPNG();$('#preview-wrap').oncontextmenu=e=>{e.preventDefault();clipPNG()};
 $('#toggle-preview').onclick=e=>{const wrap=$('#preview-wrap');wrap.hidden=!wrap.hidden;e.target.textContent=wrap.hidden?'펼치기':'접기';e.target.setAttribute('aria-expanded',!wrap.hidden)};

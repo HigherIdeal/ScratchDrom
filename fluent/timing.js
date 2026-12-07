@@ -183,12 +183,12 @@
       }
     }
   }
-  function drawStyledClock(svg,drawing,b,spans){
+  function drawStyledClock(svg,drawing,b,spans,fromUnknown){
     const doc=svg.ownerDocument,p=1/dial(b);
     const half=b.clockShape==='slew'?p*Math.min(num(b.slew,20)/100,ratio(b),1-ratio(b))/2:0;
     const first=spans[0],last=spans.at(-1),y=s=>s.value==='1'?0:BRICK;
-    const points=[[first.start,half?BRICK/2:y(first)]];
-    if(half)points.push([Math.min(first.start+half,first.stop),y(first)]);
+    const points=[[first.start,half&&!fromUnknown?BRICK/2:y(first)]];
+    if(half&&!fromUnknown)points.push([Math.min(first.start+half,first.stop),y(first)]);
     for(let i=1;i<spans.length;i++){
       const s=spans[i],prior=spans[i-1],lo=Math.max(prior.start,s.start-half),hi=Math.min(s.stop,s.start+half);
       points.push([lo,y(prior)],[hi,y(s)]);
@@ -243,8 +243,8 @@
     const styled=new Map();
     for(const s of spans){
       if(styledClock(s.b)){
-        if(!styled.has(s.b))styled.set(s.b,[]);
-        styled.get(s.b).push(s);previous=s;continue;
+        if(!styled.has(s.b))styled.set(s.b,{pieces:[],fromUnknown:s.b.differential&&previous?.value==='x'});
+        styled.get(s.b).pieces.push(s);previous=s;continue;
       }
       const x=s.start*T,w=(s.stop-s.start)*T, prior=previous?.value;
       let offset=0;
@@ -261,7 +261,9 @@
           const marker=svg.querySelector(s.value==='1'?'#Pclk path':'#Nclk path')?.cloneNode();
           if(marker){marker.setAttribute('transform',`translate(${x} 0)`);drawing.append(marker);}
         }
-      }else if(prior&&prior!=='|'&&(prior!==s.value||(isBus(s.value)&&s.b!==previous?.b))){
+      // The complementary rails already match both X borders. A single-ended
+      // level-to-X cap here would draw a redundant diagonal across one rail.
+      }else if(prior&&prior!=='|'&&!(s.value==='x'&&previous?.b?.differential&&previous.clock)&&(prior!==s.value||(isBus(s.value)&&s.b!==previous?.b))){
         if(stepAcross(previous,s)){
           const other=s.value==='z'?prior:s.value;
           const lo=other==='0'?10:0,hi=other==='1'?10:20;
@@ -282,7 +284,7 @@
       level(drawing,s.value,x+offset,w-offset,s.b);
       previous=s;
     }
-    for(const [b,pieces] of styled)drawStyledClock(svg,drawing,b,pieces);
+    for(const [b,{pieces,fromUnknown}] of styled)drawStyledClock(svg,drawing,b,pieces,fromUnknown);
     drawBusLabels(drawing,spans);
   }
   function straightenHighZ(svg){
@@ -302,6 +304,41 @@
     for(const id of ['0mz','1mz','dmz','umz','zmd','zmu'])set(id,variants[id]);
     // Shorten the unknown hatches to stay inside the new taper.
     set('xmz',['M0 0H3L6 10H20','M0 20H3L6 10','M0 5L3.46 1.54','M0 10L4.61 5.39','M0 15L5.76 9.24','M0 20L4.28 15.72']);
+  }
+  function signalLayout(svg,g,lanes,pairs,display){
+    if(!display)return {pitch:30,top:5};
+    const fontPt=Number.isFinite(display.fontPt)?Math.max(6,Math.min(24,display.fontPt)):null, fontPx=fontPt*4/3;
+    const pairOffset=fontPt==null?8:Math.max(8,(fontPx+1)/2);
+    const labelHeight=fontPt==null?(pairs.some(Boolean)?27:20):pairs.some(Boolean)?2*pairOffset+fontPx:fontPx;
+    const extra=Math.max(0,labelHeight-BRICK);
+    const gap=(Number.isFinite(display.gapPt)?Math.max(0,Math.min(36,display.gapPt)):7.5)*4/3;
+    const pitch=BRICK+extra+gap,top=(extra+gap)/2;
+    const deltaY=(pitch-30)*lanes.length;
+    let nameWidth=0;
+    lanes.forEach((lane,i)=>{
+      const y=top+i*pitch,group=g.querySelector('#wavelane_'+i+'_0');
+      group.setAttribute('transform',`translate(0,${y})`);
+      g.querySelector('#wavegap_'+i+'_0')?.setAttribute('transform',`translate(0,${y})`);
+      for(const label of group.querySelectorAll(':scope > text')){
+        if(fontPt!=null){
+          label.style.fontSize=fontPt+'pt';
+          label.style.dominantBaseline='central';
+          label.setAttribute('y',BRICK/2+(label.dataset.diffLabel?pairOffset*(label.dataset.diffLabel==='t'?-1:1):0));
+          let measured;try{measured=label.getComputedTextLength?.()}catch{}
+          nameWidth=Math.max(nameWidth,measured||[...label.textContent].reduce((w,c)=>w+(c.codePointAt(0)>127||/[MW]/.test(c)?1:/[il .]/.test(c)?.32:.66)*fontPx,0));
+        }
+      }
+    });
+    for(const line of g.querySelectorAll('#gmarks_0 line'))line.setAttribute('y2',lanes.length*pitch);
+    const [x,y]=g.getAttribute('transform').match(/-?[\d.]+/g).map(Number);
+    const deltaX=fontPt==null?0:Math.max(0,Math.ceil(nameWidth+16-x));
+    if(deltaX)g.setAttribute('transform',`translate(${x+deltaX},${y})`);
+    const width=+svg.getAttribute('width')+deltaX,height=+svg.getAttribute('height')+deltaY;
+    svg.setAttribute('width',width);svg.setAttribute('height',height);
+    svg.setAttribute('viewBox',`0 0 ${width} ${height}`);
+    const bg=svg.querySelector('#waves_0 > rect');
+    if(bg){bg.setAttribute('width',width);bg.setAttribute('height',height);}
+    return {pitch,top};
   }
   function render(mount,state){
     const doc=mount.ownerDocument;
@@ -347,9 +384,11 @@
         drawBusLabels(drawing,events(lane,count));
       }
     });
+    const layout=signalLayout(svg,g,lanes,pairs,state.display);
     if(globalThis.ScratchNotes){
-      const yById=new Map(lanes.map((l,i)=>[String(l.id),i*30+15]));
-      const geo={x:t=>num(t,NaN)*T,y:id=>yById.get(String(id))??(Number.isInteger(id)&&id>=0&&id<lanes.length?id*30+15:NaN),rowHeight:30};
+      const rowY=i=>i*layout.pitch+layout.top+BRICK/2;
+      const yById=new Map(lanes.map((l,i)=>[String(l.id),rowY(i)]));
+      const geo={x:t=>num(t,NaN)*T,y:id=>yById.get(String(id))??(Number.isInteger(id)&&id>=0&&id<lanes.length?rowY(id):NaN),rowHeight:layout.pitch};
       const back=globalThis.ScratchNotes.draw(g,state,geo,{preview:true,layer:'back'});
       g.insertBefore(back,g.querySelector('[id^="wavelane_"]')||null);
       globalThis.ScratchNotes.draw(g,state,geo,{preview:true,layer:'front'});
