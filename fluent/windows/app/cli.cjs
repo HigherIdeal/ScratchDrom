@@ -30,7 +30,7 @@ const example={protocol:1,name:'Fast clock + delayed DQ',end:4,marks:{READ:1},op
 ]};
 const schema = {
  protocol:1,commands,
- request:{protocol:1,name:'optional ≤120-character title',end:'integer maximum/reference END in T; required for new projects',marks:'optional object of named numeric times within [0,END]',ops:'ordered array; all edits validated before writing'},
+ request:{protocol:1,name:'optional ≤120-character title',end:'integer maximum/reference END in T; required for new projects',marks:'optional named times within [0,END], saved in the project; null removes a mark',ops:'ordered array; all edits validated before writing'},
  time:'Numbers in T, or a mark with optional shift e.g. READ+1/8T, END-0.25T. All rows share the axis. Export crops to actual diagram bounds like the GUI. Use an explicit X/Z/hold (= same value) to occupy empty time.',
  operations:{
   'row.put':{required:['id'],options:['name','differentialNames','index (0-based)']},
@@ -93,17 +93,20 @@ function apply(p,r){
  need(r.protocol===1 && Array.isArray(r.ops),'Expected protocol:1 and ops array.');
  const end=r.end??p?.cycles;
  need(Number.isInteger(end)&&end>0&&end<=100000,'END must be an integer from 1 to 100000 T.');
- const marks=Object.assign(Object.create(null),{END:end});
+ const marks=Object.assign(Object.create(null),p?.marks,{END:end});
  if(own(r,'marks')){
   need(obj(r.marks),'marks must be an object.');
   for(const [k,v] of Object.entries(r.marks)){
-   need(/^[A-Za-z]\w*$/.test(k)&&k!=='END'&&typeof v==='number'&&v>=0&&v<=end,'Invalid mark: '+k);
-   marks[k]=v;
+   need(/^[A-Za-z]\w*$/.test(k)&&k!=='END'&&(v===null||typeof v==='number'&&v>=0&&v<=end),'Invalid mark: '+k);
+   if(v===null)delete marks[k];else marks[k]=v;
   }
  }
  p=p?structuredClone(p):{name:'제목 없는 타이밍도',cycles:end,lanes:[],arrows:[]};
  if(own(r,'name'))p.name=r.name;
  p.cycles=end;
+ const savedMarks=Object.fromEntries(Object.entries(marks).filter(([k])=>k!=='END'));
+ for(const [k,v] of Object.entries(savedMarks))need(v<=end,'Mark '+k+' is after END.');
+ if(Object.keys(savedMarks).length)p.marks=savedMarks;else delete p.marks;
  const row=id=>p.lanes.find(l=>l.id===id);
  const locate=id=>{for(const l of p.lanes){const b=l.blocks.find(x=>x.id===id);if(b)return [l,b];}return [];};
  const values=(o,keys)=>Object.fromEntries(keys.filter(k=>own(o,k)).map(k=>[k,o[k]]));
