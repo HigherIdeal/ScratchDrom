@@ -1,7 +1,7 @@
 (() => {
   'use strict';
   const NS='http://www.w3.org/2000/svg', XLINK='http://www.w3.org/1999/xlink';
-  const T=40, BRICK=20, EPS=1e-7;
+  const T=40, BRICK=20, EPS=1e-7, DEFAULT_SLEW=15;
   const num=(v,d=0)=>Number.isFinite(Number(v))?Number(v):d;
   const begin=b=>num(b.start)+num(b.phase);
   const end=b=>begin(b)+Math.max(0,num(b.len,1));
@@ -185,7 +185,8 @@
   }
   function drawStyledClock(svg,drawing,b,spans,fromUnknown){
     const doc=svg.ownerDocument,p=1/dial(b);
-    const half=b.clockShape==='slew'?p*Math.min(num(b.slew,20)/100,ratio(b),1-ratio(b))/2:0;
+    // Slew uses reference T. Keep a 10% plateau if it cannot fit in a narrow pulse.
+    const half=b.clockShape==='slew'?Math.min(num(b.slew,DEFAULT_SLEW)/100,p*Math.min(ratio(b),1-ratio(b))*.9)/2:0;
     const first=spans[0],last=spans.at(-1),y=s=>s.value==='1'?0:BRICK;
     const points=[[first.start,half&&!fromUnknown?BRICK/2:y(first)]];
     if(half&&!fromUnknown)points.push([Math.min(first.start+half,first.stop),y(first)]);
@@ -431,5 +432,5 @@
     }
     return svg;
   }
-  globalThis.ScratchTiming={render,waveJSON,events,differentialNames};
+  globalThis.ScratchTiming={render,waveJSON,events,differentialNames,DEFAULT_SLEW};
 })();

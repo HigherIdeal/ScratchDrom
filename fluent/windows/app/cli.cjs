@@ -16,7 +16,7 @@ const commands={
   schema:'schema'
 };
 const blockOptions={
-  clock:{freq:1,duty:50,negative:false,edge:true,clockShape:'square',slew:20,differential:false,dash:'none'},
+  clock:{freq:1,duty:50,negative:false,edge:true,clockShape:'square',slew:15,differential:false,dash:'none'},
   signal:{value:'1'},bus:{value:'',color:5,fill:null},special:{value:'x',zStyle:'slope'},
   text:{value:'',ink:'#263141',fill:null},pwl:{from:0,to:1,ink:'#634caa',points:null}
 };
@@ -41,7 +41,7 @@ const schema = {
   'arrow.delete':{required:['id']},
   'display.set':{options:{fontPt:'6–24 or null to reset',gapPt:'0–36 or null to reset'}}
  },
- blockOptions, enumValues:{
+ blockOptions, clockSlew:"Percent of reference 1T, not the divided clock period; default 15 (0.15T). Narrow pulses cap the visible width.", enumValues:{
    freq:[8,4,2,1,.5,.25,.125],clockShape:['square','slew'],dash:['none','t','c','both'],
    signal:['0','1'],special:['x','z','u','d','|'],zStyle:['slope','step'],color:[2,3,4,5,6,7,8,9],
    style:['straight','curve','elbow','step','measure'],heads:['start','end','both','none'],

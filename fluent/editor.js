@@ -27,7 +27,7 @@ const anchorKeys=['left','right','center','top','bottom'];
 let arrowHover=null;
 function status(s){$('#status').textContent=s}
 const toolDefaults={};
-function defaults(kind){return {kind,len:kind==='clock'?4:1,phase:0,freq:1,duty:50,negative:false,edge:true,...(kind==='clock'?{clockShape:'square',slew:20,differential:false,dash:'none'}:null),value:({bus:'A6',signal:'1',special:'x',text:"text"})[kind]||'',color:5,...(kind==='bus'?{fill:null}:kind==='text'?{ink:'#263141',fill:null}:kind==='pwl'?{ink:'#634caa'}:null),from:0,to:1,style:'straight',heads:'end',label:'',...(kind==='arrow'?{ink:'#344b66',lineStyle:'solid',order:'front',magnet:'snap',bend:-.45}:null),...(kind==='special'?{zStyle:'slope'}:null)}}
+function defaults(kind){return {kind,len:kind==='clock'?4:1,phase:0,freq:1,duty:50,negative:false,edge:true,...(kind==='clock'?{clockShape:'square',slew:ScratchTiming.DEFAULT_SLEW,differential:false,dash:'none'}:null),value:({bus:'A6',signal:'1',special:'x',text:"text"})[kind]||'',color:5,...(kind==='bus'?{fill:null}:kind==='text'?{ink:'#263141',fill:null}:kind==='pwl'?{ink:'#634caa'}:null),from:0,to:1,style:'straight',heads:'end',label:'',...(kind==='arrow'?{ink:'#344b66',lineStyle:'solid',order:'front',magnet:'snap',bend:-.45}:null),...(kind==='special'?{zStyle:'slope'}:null)}}
 function rememberTool(kind,item){
  const keys=kind==='arrow'?arrowFields:Object.keys(defaults(kind));
  toolDefaults[kind]=Object.fromEntries(keys.map(k=>[k,item[k]]));
@@ -140,7 +140,7 @@ function paintOptions(){
   +fld("Duty (%)",inp('duty',o.duty,'number','min="1" max="99" step="1"'))
   +fld('클럭 출력',opts('differential',!!o.differential,[['false','단일'],['true','차동 · CK_t / CK_c']]))
   +fld('파형',opts('clockShape',o.clockShape,[['square','직각'],['slew','완만한 상승·하강']]))
-  +(o.clockShape==='slew'?fld('전이 폭 (% 주기)',inp('slew',o.slew,'number','min="1" max="45" step="1"')):'')
+  +(o.clockShape==='slew'?fld('전이 폭 (기준 1T의 %)',inp('slew',o.slew,'number','min="1" max="45" step="1"')):'')
   +fld('선 스타일',opts('dash',o.dash,o.differential?[['none','둘 다 실선'],['t','CK_t만 점선'],['c','CK_c만 점선'],['both','둘 다 점선']]:[['none','실선'],['t','점선']]))
   +fld("Edge 화살표",inp('edge',o.edge,'checkbox'));
  }
@@ -191,7 +191,10 @@ pop.onclick=e=>{
     st.arrows=st.arrows.filter(a=>a!==item);
     if(item.order==='back')st.arrows.unshift(item);else st.arrows.push(item);
    }
-  });rememberTool(tool,item);close();
+  });
+  // Editing one clock's slew doesn't replace the preset for the next new clock.
+  rememberTool(tool,tool==='clock'?{...item,slew:toolDefaults.clock?.slew??ScratchTiming.DEFAULT_SLEW}:item);
+  close();
   if(!item.a){reveal(item);status('블록 시작 위치: '+pos(item)+' T');}
  }
 };
@@ -231,7 +234,7 @@ function sanitize(o){
  const v={...o,start:valid(o.start,0,MAX_T-1/16,0),len:valid(o.len,1/16,MAX_T,1),phase:valid(o.phase,0,MAX_PHASE,0),duty:valid(o.duty,1,99,50),from:valid(o.from,0,1,0),to:valid(o.to,0,1,1)};
  if(k==='special'&&v.value==='z')v.zStyle=o.zStyle==='step'?'step':'slope';
  if(k==='clock'){
-  v.clockShape=o.clockShape==='slew'?'slew':'square';v.slew=valid(o.slew,1,45,20);
+  v.clockShape=o.clockShape==='slew'?'slew':'square';v.slew=valid(o.slew,1,45,ScratchTiming.DEFAULT_SLEW);
   v.differential=!!o.differential;v.dash=['none','t','c','both'].includes(o.dash)?o.dash:'none';
   if(!v.differential)v.dash=['t','both'].includes(v.dash)?'t':'none';
  }
