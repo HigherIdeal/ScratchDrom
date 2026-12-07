@@ -24,8 +24,16 @@ const {JSDOM}=require('jsdom');
   assert.ok(t.getAttribute('d').startsWith('M45 '+(negative?20:0)+' '));
   assert.ok(c.getAttribute('d').startsWith('M45 '+(negative?0:20)+' '));
   assert.ok([...lane.querySelectorAll('use')].filter(el=>el.getAttribute('xlink:href')==='#xxx').length>=2);
+  assert.equal(lane.querySelector('[data-diff-x-boundary="before"]').getAttribute('d'),'M39 0L45 20M39 20L45 0');
+  assert.equal(lane.querySelector('[data-diff-x-boundary="after"]').getAttribute('d'),'M125 0L131 20M125 20L131 0');
   assert.equal([...lane.querySelectorAll('use')].some(el=>/^#[01]mx$/.test(el.getAttribute('xlink:href'))),false);
  }
+ const snug=structuredClone(project.project);
+ snug.lanes[0].blocks=[{...clock,id:'one',start:0,len:1,phase:0},unknown('short',1,.125),
+   {...clock,id:'two',start:1.125,len:1,phase:0}];
+ const snugSVG=isolated.ScratchTiming.render(mount,snug);
+ assert.deepEqual([...snugSVG.querySelectorAll('[data-diff-x-boundary]')].map(x=>x.getAttribute('d')),
+   ['M40 0L42.5 20M40 20L42.5 0','M42.5 0L45 20M42.5 20L45 0','M85 0L91 20M85 20L91 0']);
  isolated.close();
  const preview=()=>q('#WaveDrom_Display_0 svg'),oldHeight=+preview().getAttribute('height');
  const edit=(id,val)=>{const el=q('#'+id);el.value=val;el.dispatchEvent(new w.Event('change',{bubbles:true}));};
@@ -47,6 +55,8 @@ const {JSDOM}=require('jsdom');
  const re=open(p);assert.equal(re.document.querySelector('#signal-font-pt').value,'18');
  assert.equal(re.document.querySelector('#signal-gap-pt').value,'15');
  re.close();
+ if(process.env.QA_SVG)fs.writeFileSync(process.env.QA_SVG,
+   new w.XMLSerializer().serializeToString(svg));
  q('#reset-display').click();assert.equal(+preview().getAttribute('height'),oldHeight);
  w.close();console.log('Differential X boundaries, adjustable label/spacing, arrow alignment, SVG and project round trip pass.');
 })().catch(e=>{console.error(e);process.exitCode=1});

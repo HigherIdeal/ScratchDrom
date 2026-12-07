@@ -241,13 +241,23 @@
     }
     let previous=null;
     const styled=new Map();
-    for(const s of spans){
+    for(const [i,s] of spans.entries()){
       if(styledClock(s.b)){
         if(!styled.has(s.b))styled.set(s.b,{pieces:[],fromUnknown:s.b.differential&&previous?.value==='x'});
         styled.get(s.b).pieces.push(s);previous=s;continue;
       }
       const x=s.start*T,w=(s.stop-s.start)*T, prior=previous?.value;
       let offset=0;
+      const xAfter=s.value==='x'&&previous?.clock&&previous.b.differential;
+      const next=spans[i+1];
+      const xBefore=s.value==='x'&&next?.clock&&next.b.differential;
+      // Put the 6px X caps inside the unknown interval so CK_t/CK_c retain
+      // their original edge times. Share the width if X is between two pairs.
+      const xCap=Math.min(6,w/(xAfter&&xBefore?2:1));
+      const cross=(left,side)=>drawing.append(el(doc,'path',{
+        d:`M${left} 0L${left+xCap} ${BRICK}M${left} ${BRICK}L${left+xCap} 0`,
+        class:'s1','data-diff-x-boundary':side
+      }));
       if(s.value==='|'){
         level(drawing,prior||'x',x,w,previous?.b);
         drawing.append(use(doc,'gap',{x:x+w/2}));
@@ -261,9 +271,10 @@
           const marker=svg.querySelector(s.value==='1'?'#Pclk path':'#Nclk path')?.cloneNode();
           if(marker){marker.setAttribute('transform',`translate(${x} 0)`);drawing.append(marker);}
         }
-      // The complementary rails already match both X borders. A single-ended
-      // level-to-X cap here would draw a redundant diagonal across one rail.
-      }else if(prior&&prior!=='|'&&!(s.value==='x'&&previous?.b?.differential&&previous.clock)&&(prior!==s.value||(isBus(s.value)&&s.b!==previous?.b))){
+      }else if(xAfter){
+        cross(x,'after');
+        offset=xCap;
+      }else if(prior&&prior!=='|'&&(prior!==s.value||(isBus(s.value)&&s.b!==previous?.b))){
         if(stepAcross(previous,s)){
           const other=s.value==='z'?prior:s.value;
           const lo=other==='0'?10:0,hi=other==='1'?10:20;
@@ -271,17 +282,18 @@
         }else{
         const cap=glyph(transition(prior,s.value),previous?.b,s.b);
         if(refs.has(cap)) {
-          offset=Math.min(9,w);
-          if(w>=9||prior==='z'||s.value==='z')clip(drawing,cap,x,offset);
-          else {
+          offset=Math.min(9,w-(xBefore?xCap:0));
+          if(offset>=9||prior==='z'||s.value==='z')clip(drawing,cap,x,offset);
+          else if(offset>EPS){
             // ponytail: dense neighboring events cannot both retain a 9px cap; compress only this transition.
-            const n=el(doc,'svg',{x,y:-2,width:w,height:24,viewBox:'0 -2 9 24',preserveAspectRatio:'none',overflow:'hidden'});
+            const n=el(doc,'svg',{x,y:-2,width:offset,height:24,viewBox:'0 -2 9 24',preserveAspectRatio:'none',overflow:'hidden'});
             n.append(use(doc,cap));drawing.append(n);
           }
         }
         }
       }
-      level(drawing,s.value,x+offset,w-offset,s.b);
+      level(drawing,s.value,x+offset,w-offset-(xBefore?xCap:0),s.b);
+      if(xBefore)cross(x+w-xCap,'before');
       previous=s;
     }
     for(const [b,{pieces,fromUnknown}] of styled)drawStyledClock(svg,drawing,b,pieces,fromUnknown);
