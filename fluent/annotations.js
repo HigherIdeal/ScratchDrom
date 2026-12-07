@@ -68,7 +68,8 @@ globalThis.ScratchNotes = (() => {
       const group=item(b.id,b.kind);
       if(b.kind==='text') {
         const fill=color(b.fill,opts.preview?'none':'#fffbeb');
-        if(!opts.preview||fill!=='none')node(group,'rect',{x:a+1,y:y-11,width:Math.max(1,z-a-2),height:22,rx:4,fill,stroke:opts.preview?'none':ink,'stroke-width':1,'pointer-events':opts.preview?'none':'all'});
+        const border=color(b.border,opts.preview?'none':ink);
+        if(!opts.preview||fill!=='none'||border!=='none')node(group,'rect',{x:a+1,y:y-11,width:Math.max(1,z-a-2),height:22,rx:4,fill,stroke:border,'stroke-width':1,'pointer-events':opts.preview?'none':'all'});
         const content=String(b.value||'');
         if(content||!opts.preview){
           const size=opts.preview?11:13,estimate=[...(content||'Aa')].reduce((n,c)=>n+(c.codePointAt(0)>127?1:/[WM@]/.test(c)?.9:/[il .]/.test(c)?.34:.61),0);
