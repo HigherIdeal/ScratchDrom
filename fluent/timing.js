@@ -146,19 +146,23 @@
   const solid=v=>isBus(v)?'vvv-'+v:({0:'000',1:'111',x:'xxx',z:'zzz',u:'uuu',d:'ddd'}[v]||'xxx');
   const transition=(a,b)=>(isBus(a)?'v':a)+'m'+(isBus(b)?'v':b)+(isBus(a)?'-'+a:'')+(isBus(b)?'-'+b:'');
   const stepAcross=(a,b)=>a&&b&&(a.value==='z'||b.value==='z')&&(instantZ(a.b)||instantZ(b.b));
+  // A gap draws a break over the held level; it is not a new waveform level.
+  const holdGap=(span,prior)=>({...span,value:prior?.value||'x'});
   function drawBusLabels(drawing,spans){
     const doc=drawing.ownerDocument;
     const fontPx=44/3,byBus=new Map();
+    let held=null;
     spans.forEach((s,i)=>{
       if(s.b?.kind==='bus'){
-        if(!byBus.has(s.b))byBus.set(s.b,[i,i]);else byBus.get(s.b)[1]=i;
+        if(!byBus.has(s.b))byBus.set(s.b,[i,i,held]);else byBus.get(s.b)[1]=i;
       }
+      held=s.value==='|'?holdGap(s,held):s;
     });
-    for(const [b,[i,j]] of byBus){
+    for(const [b,[i,j,prior]] of byBus){
       if(!b.value)continue;
-      const first=spans[i],last=spans[j],prior=spans[i-1],next=spans[j+1];
+      const first=spans[i],last=spans[j],next=spans[j+1];
       const start=first.start*T,end=last.stop*T,w=end-start;
-      const shoulder=prior&&prior.value!=='|'&&!stepAcross(prior,first)?Math.min(9,w*.35):0;
+      const shoulder=prior&&!stepAcross(prior,first)?Math.min(9,w*.35):0;
       const tail=next&&next.value!=='|'&&!stepAcross(last,next)?Math.min(3,(next.stop-next.start)*T/3):0;
       const left=start+shoulder,right=end+tail,center=(left+right)/2;
       const pad=Math.min(2,(right-left)*.15),inner=right-left-2*pad;
@@ -247,7 +251,7 @@
       if(s.value==='|'){
         level(drawing,prior||'x',x,w,previous?.b);
         drawing.append(use(doc,'gap',{x:x+w/2}));
-        previous={...s,value:prior||'x'};continue;
+        previous=holdGap(s,previous);continue;
       }
       if(s.clock&&(prior!==s.value||s.edge)){
         const yy=s.value==='1'?0:BRICK;
