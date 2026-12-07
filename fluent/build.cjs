@@ -1,5 +1,5 @@
 const fs=require('node:fs'),path=require('node:path');
-const from=name=>fs.readFileSync(path.join(__dirname,name),'utf8');
+const from=name=>fs.readFileSync(path.resolve(__dirname,name),'utf8');
 const version='2.2.0';
 const upstream=path.dirname(require.resolve('wavedrom/package.json'))+'/';
 const code=[upstream+'skins/default.js',upstream+'wavedrom.min.js','annotations.js','timing.js','editor.js'].map(p=>{
