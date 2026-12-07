@@ -4,14 +4,14 @@ const {mkdtempSync,writeFileSync,readFileSync,existsSync,rmSync}=require('node:f
 const {tmpdir}=require('node:os');
 const path=require('node:path');
 const {spawnSync}=require('node:child_process');
-const {example}=require('./app/cli.cjs');
+const {example,VERSION}=require('./app/cli.cjs');
 async function test(call){
  const out=mkdtempSync(path.join(tmpdir(),'ScratchDrom CLI '));
  const at=s=>path.join(out,s), make=(f,o)=>writeFileSync(at(f),JSON.stringify(o));
  const run=async (exit,...args)=>{
   const r=await call(args);assert.equal(r.status,exit,JSON.stringify(r));
   if(args.includes('--help'))return r.stdout;
-  const v=JSON.parse(r.stdout);assert.equal(v.protocol,1);assert.equal(v.version,'2.3.0');assert.equal(v.ok,exit===0);return v;
+  const v=JSON.parse(r.stdout);assert.equal(v.protocol,1);assert.equal(v.version,VERSION);assert.equal(v.ok,exit===0);return v;
  };
  try{
   assert.match(await run(0,'--help'),/scratchdrom-cli export/);

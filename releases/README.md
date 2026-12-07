@@ -19,6 +19,8 @@ ScratchDrom은 클럭, 신호, 데이터 버스를 편집하고 WaveDrom 스타�
 - **CLI:** `apply`로 편집 가능한 프로젝트를 만든 뒤 `export`로 이미지를 저장합니다. 성공 시 이미지 내용 대신 절대경로를 포함한 JSON을 반환합니다.
 - **VS Code:** 스킬 설치 후 에이전트에 `ScratchDrom.exe`의 전체 경로를 알려주세요. 예: “×8 클럭과 ⅛T 지연 DQ를 그리고 PNG 경로를 알려줘.”
 
+**2.3.1:** 차동쌍을 포함한 완만한 클럭의 기본 전이 폭을 기준 1T의 15%로 통일했습니다.
+
 **2.3.0:** GUI와 같은 렌더러를 쓰는 CLI 및 VS Code 스킬을 추가했습니다. 블록·화살표 우클릭 서식과 기존 파형 패치를 포함합니다.
 
 [전체 사용법과 CLI 예시](../README.md#cli--ai-에이전트) · [이전 릴리스](https://github.com/HigherIdeal/ScratchDrom/releases)
