@@ -49,7 +49,7 @@ const run=async()=>{
 
  tool('arrow');
  clickPoint(track(2),slot(2,1),y(track(2)));
- clickPoint(track(3),slot(3,3),y(track(3)));
+ clickPoint(q(".blank-canvas .track"),slot(2,3),q(".blank-canvas .track").getBoundingClientRect().top+6);
  state=await save();
  check(state.lanes.length===3,'Arrow to unused grid space created a phantom signal row.');
  check(state.arrows[1].b.lane==='three'&&state.arrows[1].b.offset>=.5,'Bottom endpoint did not stay below last row.');
@@ -68,7 +68,8 @@ const run=async()=>{
  check([...all('#notes [data-item]')].some(el=>el.dataset.kind==='text'),'Placed text not in editing overlay.');
 
  function create(name){
-  q('#group-tool').click();q('[data-group-name]').value=name;q('[data-group-action="create"]').click();
+  q('[data-add-root]').click();q('[data-add-kind="group"]').click();
+  all('[data-group-label]').at(-1).click();q('[data-group-name]').value=name;q('[data-group-action="rename"]').click();
  }
  create('Read\npaths');create('Parent');
  state=await save();
@@ -82,20 +83,19 @@ const run=async()=>{
   pointer(window,x(target),y(target),'pointerup');
  };
  q('#board').setPointerCapture=()=>{};
- q('#group-list').setPointerCapture=()=>{};
  drag(q('[data-reorder="0"]'),card(child.id));
- drag(q('[data-reorder="1"]'),card(child.id));
+ drag(q('[data-reorder="0"]'),card(child.id));
  drag(q('[data-group-move="'+child.id+'"]'),card(parent.id));
  state=await save();
- check(state.lanes[0].group.name==='Read\npaths'&&state.lanes[1].group.id===child.id,'Drag did not assign groups.');
+ check(state.lanes[1].group.name==='Read\npaths'&&state.lanes[2].group.id===child.id,'Drag did not assign groups.');
  check(state.groups.find(g=>g.id===child.id).parent===parent.id,'Drag did not nest child.');
- check(card(child.id).dataset.depth==='1'&&!card(child.id).closest('.lane'),'Nested group is not in the independent left pane.');
+ check(card(child.id).dataset.depth==='1'&&!card(child.id).closest('.lane')&&card(child.id).closest('.group-header'),'Nested group is not on its own inline group header.');
  check(q('#WaveDrom_Display_0 [data-visio-group="Parent"]')&&all('#WaveDrom_Display_0 [data-visio-group]').some(g=>g.getAttribute("data-visio-group")==="Read\npaths"),'Hierarchy was not rendered.');
  drag(q('[data-group-move="'+parent.id+'"]'),card(child.id));
  check((await save()).groups.every(g=>g.id!==parent.id||!g.parent),'A cycle was introduced.');
  q('[data-group-label="'+parent.id+'"]').click();q('[data-group-action="ungroup"]').click();
  state=await save();
- check(state.groups.length===1&&!state.groups[0].parent&&state.lanes[0].group.id===child.id,'Removing a parent should lift its child while retaining membership.');
+ check(state.groups.length===1&&!state.groups[0].parent&&state.lanes[1].group.id===child.id,'Removing a parent should lift its child while retaining membership.');
  q('#undo').click();
  check(card(child.id).dataset.depth==='1','Undo did not restore group nesting.');
 
@@ -108,6 +108,6 @@ try{
  writeFileSync(file,source.replace('</html>',()=>extra+'</html>'));
  const result=spawnSync(process.env.CHROMIUM||'chromium',['--headless','--no-sandbox','--disable-gpu','--disable-dev-shm-usage','--user-data-dir='+join(tmp,'profile'),'--window-size=1440,1000','--virtual-time-budget=2000','--dump-dom',file],{encoding:'utf8',maxBuffer:16e6,timeout:20_000});
  if(result.error)throw result.error;
- assert.equal(result.stdout.match(/data-result="([^"]*)"/)?.[1],'PASS',result.stderr);
+ assert.equal(result.stdout.match(/data-result="([^"]*)"/)?.[1],'PASS',result.stderr+'\n'+result.stdout.slice(0,600));
  console.log('Chromium editor: arrow above/left/below, independent pt spacing, gap text, nested groups, cycle prevention, undo.');
 }finally{rmSync(tmp,{recursive:true,force:true});}

@@ -71,7 +71,7 @@ with TemporaryDirectory(prefix="sd307-gui-") as temporary, sync_playwright() as 
 
     tool("arrow")
     page.mouse.click(*xy(row(2), 1))
-    page.mouse.click(*xy(row(3), 3))
+    page.mouse.click(box(row(2))["x"]+3*float(page.locator("#zoom").input_value()),box(".blank-canvas .track")["y"]+6)
     st = save()
     assert len(st["lanes"]) == 3 and len(st["arrows"]) == 2, st
     assert st["arrows"][1]["b"]["lane"] == "cmd" and st["arrows"][1]["b"]["offset"] > .5, st
@@ -117,11 +117,16 @@ with TemporaryDirectory(prefix="sd307-gui-") as temporary, sync_playwright() as 
         out = Path(visual_dir)
         out.mkdir(parents=True, exist_ok=True)
 
+    def add(kind, parent=None):
+        selector=f'[data-add-group="{parent}"]' if parent else '[data-add-root]'
+        page.locator(selector).click()
+        page.locator(f'[data-add-kind="{kind}"]').click()
+
     def make_group(name):
-        page.locator('#group-tool').click()
-        page.locator('[data-group-name]').fill(name)
-        page.locator('[data-group-action="create"]').click()
-        return next(g["id"] for g in save()["groups"] if g["name"] == name)
+        add("group")
+        key=save()["groups"][-1]["id"]
+        rename(key,name)
+        return key
 
     def middle(rect):
         return rect["x"] + rect["width"] / 2, rect["y"] + rect["height"] / 2
@@ -153,28 +158,28 @@ with TemporaryDirectory(prefix="sd307-gui-") as temporary, sync_playwright() as 
     parent = make_group("Memory")
     st = save()
     assert len(st.get("groups", [])) == 2 and not any("group" in lane for lane in st["lanes"]), st
-    expect(page.locator('#group-tree')).to_be_visible()
-    assert box('#group-tree')["x"] < box('[data-lane-index="0"]')["x"]
+    expect(page.locator('#group-tree')).to_have_count(0)
+    assert box(gc(child))["x"] < box(row(0))["x"]
     page.once("dialog", lambda dialog: dialog.accept())
     page.locator("#file").set_input_files({"name": "QA-empty-groups.json", "mimeType": "application/json",
                                          "buffer": json.dumps({**project, "project": st}).encode()})
     expect(page.locator("#status")).to_have_text("편집용 프로젝트를 열었습니다.")
     expect(page.locator('[data-empty-group]')).to_have_count(2)
     drag('[data-reorder="0"]', gc(child))
-    drag('[data-reorder="2"]', gc(child))
+    drag('[data-reorder="1"]', gc(child))
     drag(f'[data-group-move="{child}"]', gc(parent))
     expect(page.locator(gc(child))).to_have_attribute("data-depth","1")
     st = save()
-    assert [l["id"] for l in st["lanes"]] == ["clk", "cmd", "dq"], st
-    assert st["lanes"][0]["group"] == st["lanes"][1]["group"] and st["lanes"][1]["group"]["name"] == "Read\npaths", st
-    assert not st["lanes"][2].get("group"), st
+    assert [l["id"] for l in st["lanes"]] == ["dq", "clk", "cmd"], st
+    assert st["lanes"][1]["group"] == st["lanes"][2]["group"] and st["lanes"][1]["group"]["name"] == "Read\npaths", st
+    assert not st["lanes"][0].get("group"), st
     assert {a["b"].get("block") for a in st["arrows"]} == {"clock", None}, st
     drag(f'[data-group-move="{parent}"]',gc(child),accepted=False)
     assert all(g.get("parent") != child for g in save()["groups"]), "Cycle accepted"
-    drag('[data-reorder="1"]','#ungroup-target')
-    assert "group" not in save()["lanes"][1]
+    drag('[data-reorder="2"]','#ungroup-target')
+    assert "group" not in save()["lanes"][2]
     page.locator('#undo').click()
-    assert save()["lanes"][1]["group"]["id"] == child
+    assert save()["lanes"][2]["group"]["id"] == child
     drag(f'[data-group-move="{child}"]','#ungroup-target')
     expect(page.locator(gc(child))).to_have_attribute("data-depth","0")
     page.locator('#undo').click()
@@ -182,7 +187,7 @@ with TemporaryDirectory(prefix="sd307-gui-") as temporary, sync_playwright() as 
     rename(parent,"Memory read")
     rename(child,"Command section")
     st = save()
-    assert st["lanes"][0]["group"]["name"] == "Command section"
+    assert st["lanes"][1]["group"]["name"] == "Command section"
     assert next(g for g in st["groups"] if g["id"]==parent)["name"] == "Memory read"
     page.once("dialog", lambda dialog: dialog.accept())
     page.locator("#file").set_input_files({"name": "QA-nested.json", "mimeType": "application/json",
@@ -195,13 +200,19 @@ with TemporaryDirectory(prefix="sd307-gui-") as temporary, sync_playwright() as 
     with page.expect_download() as grabbed:
         page.locator('[data-export="json"]').click()
     wd=json.loads(grabbed.value.path().read_text())
-    assert wd["signal"][0][0]=="Memory read" and wd["signal"][0][1][0]=="Command section",wd["signal"]
+    nested=next(row for row in wd["signal"] if isinstance(row,list))
+    assert nested[0]=="Memory read" and nested[1][0]=="Command section",wd["signal"]
     assert next(g for g in wd["scratchdrom"]["groups"] if g["id"]==child)["parent"]==parent
     page.locator('[data-reorder="1"]').focus()
     page.keyboard.press("ArrowDown")
-    assert [l["id"] for l in save()["lanes"]] == ["clk", "dq", "cmd"]
+    assert [l["id"] for l in save()["lanes"]] == ["dq", "cmd", "clk"]
     assert page.locator('[data-group-card]').count() == 2
     print("PASS named empty groups, actual row/group drag/drop, cycles rejected, row/group detach and Undo, both labels renamed, reopened, nested WaveJSON/SVG")
+    for i in [2,1]:
+        page.locator(f'[data-reorder="{i}"]').focus()
+        page.keyboard.press("ArrowUp")
+    assert save()["lanes"][0]["id"]=="clk"
+
 
     page.locator('.block[data-item="clock"]').click(button="right")
     swatch = page.locator('#format-popover [data-opt="border"][aria-label="빨강"]')
@@ -243,7 +254,8 @@ with TemporaryDirectory(prefix="sd307-gui-") as temporary, sync_playwright() as 
     assert not errors, errors
 
     # Exercise the layout at three desktop sizes with and without content.
-    visual = browser.new_page()
+    visual = browser.new_page(accept_downloads=True)
+    visual.add_init_script("Object.defineProperty(window, 'showSaveFilePicker', {value: undefined})")
     visual.on("pageerror", lambda error: errors.append(str(error)))
     path = (temp / "ScratchDrom-Fluent-Prototype.html").as_uri()
     dense = {"format": "ScratchDrom", "version": 1, "project": {
@@ -272,20 +284,23 @@ with TemporaryDirectory(prefix="sd307-gui-") as temporary, sync_playwright() as 
                 visual.locator("#file").set_input_files({"name": "Layout.json", "mimeType": "application/json", "buffer": json.dumps(dense).encode()})
                 expect(visual.locator("#status")).to_have_text("편집용 프로젝트를 열었습니다.")
             else:
-                expect(visual.locator("#group-tree")).to_be_hidden()
+                expect(visual.locator("textarea[data-row]")).to_have_count(0)
+                expect(visual.locator("[data-add-root]")).to_have_count(1)
+                assert visual.locator(".lane").count()==0
             dims = visual.evaluate("""() => {
                 const b = s => document.querySelector(s).getBoundingClientRect();
                 const near = (x, y) => Math.abs(x - y) <= 1;
-                const row = b('[data-row-track="0"]'), ruler = b('.ruler'), tool = b('[data-tool="clock"]');
+                const content = b('.top-band'), first = b('.group-header,.lane,.root-add'), ruler = b('.ruler'), tool = b('[data-tool="clock"]');
+                const row = document.querySelector('[data-row-track="0"]')?.getBoundingClientRect()||b('.blank-canvas .track');
                 const workspace = b('.workspace'), preview = b('.preview'), header = b('#timeline-bar'), rail = b('.rail');
                 const lastTool = b('[data-tool="arrow"]'), tools = b('#rail');
-                return { width: document.documentElement.scrollWidth, firstY: row.y, top: row.y-ruler.bottom,
+                return { width: document.documentElement.scrollWidth, firstY: first.y, top: content.height,
                     horizontal: near(workspace.x,preview.x) && near(workspace.right,preview.right),
                     vertical: near(preview.y-workspace.bottom,8) && near(workspace.y-b('.commands').bottom,8),
                     rail: near(header.bottom,rail.y) && near(b('.rail-label').bottom,ruler.bottom),
-                    tool: Math.abs(tool.y-row.y) <= 8,
-                    gutter: near(row.left,b('#notes').left), accessible: b('#group-tool').bottom <= workspace.bottom && lastTool.bottom <= tools.bottom,
-                    railGeometry: [lastTool.bottom, tools.bottom, b('#group-tool').bottom, workspace.bottom], compact: row.left < (innerWidth <= 820 ? 362 : 405),
+                    tool: Math.abs(tool.y-first.y) <= 8,
+                    gutter: near(row.left,b('#notes').left), accessible: lastTool.bottom <= tools.bottom,
+                    railGeometry: [lastTool.bottom, tools.bottom, workspace.bottom], compact: row.left < (innerWidth <= 820 ? 362 : 405),
                     previewInset: near(b('#WaveDrom_Display_0').x-preview.x,13) };
             }""")
             assert dims["width"] == width and dims["top"] == 0 and dims["firstY"] < 162, dims
@@ -293,15 +308,49 @@ with TemporaryDirectory(prefix="sd307-gui-") as temporary, sync_playwright() as 
             if visual_dir:
                 visual.screenshot(path=out / f"{fixture}-{width}x{height}.png")
             if fixture=="blank" and width==1024:
-                visual.locator('#group-tool').click()
-                visual.locator('[data-group-name]').fill("New group")
-                visual.locator('[data-group-action="create"]').click()
-                expect(visual.locator('#group-tree')).to_be_visible()
-                expect(visual.locator('[data-empty-group]')).to_have_count(1)
-                assert visual.locator('[data-empty-group]').bounding_box()["x"] < visual.locator('[data-lane-index="0"]').bounding_box()["x"]
-                assert visual.locator('.lane:not(.spare)').count()==1
+                visual.locator('[data-tool="clock"]').click()
+                expect(visual.locator("#status")).to_contain_text("신호 행을 먼저 추가")
+                visual.locator('.blank-canvas .track').click(position={"x":10,"y":10})
+                assert visual.locator('.lane').count()==0
+                with visual.expect_download() as empty_save:
+                    visual.locator('#save').click()
+                raw=empty_save.value.path().read_bytes()
+                assert json.loads(raw)["project"]["lanes"]==[]
+                visual.locator("#file").set_input_files({"name": "Blank.json", "mimeType": "application/json", "buffer": raw})
+                expect(visual.locator("#status")).to_have_text("편집용 프로젝트를 열었습니다.")
+                assert visual.locator('.lane').count()==0
+                def via(scope,kind):
+                    visual.locator(f'[data-add-group="{scope}"]' if scope else '[data-add-root]').click()
+                    visual.locator(f'[data-add-kind="{kind}"]').click()
+                via(None,"group")
+                g=visual.locator('[data-group-card]').get_attribute("data-group-card")
+                assert visual.locator('.lane').count()==0
+                assert visual.locator('.group-header').first.locator('[data-group-label]').text_content()=="Group 1"
+                assert visual.locator(".group-header").bounding_box()["y"]==visual.locator(".ruler").bounding_box()["y"]+28
+                via(g,"signal")
+                via(g,"group")
+                child_group=visual.locator('.group-header').nth(1).locator('[data-group-card]').get_attribute("data-group-card")
+                via(child_group,"signal")
+                via(None,"signal")
+                via(None,"group")
+                assert visual.locator(".lane").count()==3
+                assert visual.locator('.lane textarea').evaluate_all("(es)=>es.map(e=>e.value)")==["Signal 1","Signal 2","Signal 3"]
+                assert visual.locator('[data-lane-index="0"]').get_attribute("data-member-group")==g
+                assert visual.locator('[data-lane-index="1"]').get_attribute("data-member-group")==child_group
+                assert visual.locator('[data-lane-index="2"]').get_attribute("data-member-group") is None
+                assert visual.locator('.group-header').last.bounding_box()["y"]<visual.locator('.root-add').bounding_box()["y"]
+                visual.locator('.lane textarea').last.fill("Root Rename")
+                visual.locator('[data-add-root]').click()
+                expect(visual.locator('[data-add-kind="signal"]')).to_be_visible()
+                visual.keyboard.press("Escape")
+                assert visual.locator('.lane textarea').last.input_value()=="Root Rename"
+                old_height=visual.locator('.top-band').bounding_box()
+                assert old_height is None or old_height["height"]==0
                 if visual_dir:
-                    visual.screenshot(path=out / "blank-group-1024x768.png")
+                    visual.screenshot(path=out / "scoped-plus-1024x768.png")
+                    visual.locator(f'[data-add-group="{g}"]').click()
+                    visual.screenshot(path=out / "scope-menu-1024x768.png")
+                    visual.keyboard.press("Escape")
             if fixture == "dense":
                 expect(visual.locator('[data-empty-group]')).to_be_visible()
                 expect(visual.locator('[data-group-card]')).to_have_count(4)
