@@ -845,12 +845,12 @@ function waveJSONBlob(){
  const json=ScratchTiming.waveJSON(previewProject);json.scratchdrom={version:1,...st};
  return new Blob([JSON.stringify(json,null,2)],{type:'application/json'});
 }
-function visioBytes(){
+function visioBytes(project=previewProject){
  const mount=document.createElement('div');
  mount.style.cssText='position:absolute;left:-100000px;top:0;pointer-events:none';
  mount.setAttribute('aria-hidden','true');
  document.body.append(mount);
- try{return ScratchVisio.export(ScratchTiming.render(mount,previewProject,true),previewProject);}
+ try{return ScratchVisio.export(ScratchTiming.render(mount,project,true),project);}
  finally{mount.remove();}
 }
 async function exportType(t){try{
@@ -861,12 +861,67 @@ async function exportType(t){try{
  status(({png:'PNG',svg:'SVG',vsdx:'Visio',json:'WaveJSON'})[t]+' 내보냄')
  }catch(e){status(e.message)}
 }
-async function clipPNG(source=previewSVG){
- if(!navigator.clipboard?.write||typeof ClipboardItem==='undefined'){status('이 브라우저에서는 클립보드를 사용할 수 없습니다. 내보내기 → PNG 이미지를 이용하세요.');return;}
- try{await navigator.clipboard.write([new ClipboardItem({'image/png':makePNG(source)})]);status('PNG 이미지를 클립보드에 복사했습니다.')}
- catch{status('클립보드 접근이 차단됐습니다. 내보내기 → PNG 이미지를 이용하세요.')}
+const copyTypes={png:'PNG',svg:'SVG',visio:'Visio 도형'};
+const copyPref='scratchdrom.preview-copy';
+let copyFormat='png';
+try{const value=localStorage.getItem(copyPref);if(Object.hasOwn(copyTypes,value))copyFormat=value;}catch{}
+function setCopyFormat(t){
+ copyFormat=t;
+ try{localStorage.setItem(copyPref,t)}catch{}
+ $('#copy-png').textContent=copyTypes[t]+' 복사';
 }
-function mountPreview(surface,sheet,source){
+setCopyFormat(copyFormat);
+async function copyPreview(t=copyFormat,source=previewSVG,project=previewProject){
+ if(!source)return;
+ const sourceWindow=source.ownerDocument.defaultView||window;
+ const notify=value=>{status(value);const el=sourceWindow.document.querySelector('#popout-copy-status');if(el)el.textContent=value;};
+ try{
+  if(t==='visio'){
+   if(!globalThis.ScratchClipboard?.visio)throw Error('Visio 도형 복사는 Windows 앱에서만 가능해요. 웹에서는 .vsdx로 내보내세요.');
+   notify('편집 가능한 Visio 도형을 복사하는 중…');
+   await ScratchClipboard.visio(visioBytes(project));
+  }else if(t==='svg'&&globalThis.ScratchClipboard?.svg){
+   await ScratchClipboard.svg(await svgBlob(source).text());
+  }else{
+   const mime=t==='svg'?'image/svg+xml':'image/png';
+   const clipboard=sourceWindow.navigator.clipboard,Item=sourceWindow.ClipboardItem;
+   if(!clipboard?.write||!Item||Item.supports?.(mime)===false)throw Error('이 브라우저는 '+copyTypes[t]+' 클립보드 복사를 지원하지 않습니다. 내보내기를 이용하세요.');
+   await clipboard.write([new Item({[mime]:t==='svg'?svgBlob(source):makePNG(source)})]);
+  }
+  notify(copyTypes[t]+' 복사 완료');
+ }catch(e){notify(e.name==='NotAllowedError'?'클립보드 접근이 차단됐습니다. 내보내기를 이용하세요.':e.message);}
+}
+function previewMenu(e,source,project){
+ if(!source)return;
+ e.preventDefault();
+ const d=e.target.ownerDocument,w=d.defaultView;
+ d.querySelector('.preview-copy-menu')?.dismiss();
+ const host=d.createElement('div');
+ host.className='preview-copy-menu';host.setAttribute('role','menu');host.setAttribute('aria-label','미리보기 복사 형식');
+ Object.assign(host.style,{position:'fixed',zIndex:40,background:'#fff',color:'#263141',padding:'5px',border:'1px solid #d9e2ef',borderRadius:'8px',boxShadow:'0 6px 22px #243f6033',minWidth:'165px',display:'grid'});
+ for(const [t,label] of Object.entries(copyTypes)){
+  const b=d.createElement('button');b.type='button';b.setAttribute('role','menuitemradio');
+  b.setAttribute('aria-checked',String(copyFormat===t));b.setAttribute('aria-label',label+' 복사');b.textContent=(copyFormat===t?'✓  ':'　 ')+label+' 복사';
+  Object.assign(b.style,{textAlign:'left',padding:'8px',background:t===copyFormat?'#edf4ff':'#fff',color:'#263141',border:0,borderRadius:'4px',cursor:'pointer',font:'inherit'});
+  b.onclick=()=>{close();setCopyFormat(t);copyPreview(t,source,project)};
+  host.append(b);
+ }
+ const close=()=>{host.remove();d.removeEventListener('pointerdown',outside,true);d.removeEventListener('keydown',key,true);};
+ host.dismiss=close;
+ const outside=v=>{if(!host.contains(v.target))close();};
+ const key=v=>{
+  if(v.key==='Escape'){v.stopPropagation();v.preventDefault();close();return;}
+  if(!['ArrowDown','ArrowUp'].includes(v.key))return;
+  v.preventDefault();const n=[...host.children],i=n.indexOf(d.activeElement);
+  n[(i+(v.key==='ArrowDown'?1:n.length-1))%n.length]?.focus();
+ };
+ (e.target.closest('dialog')||d.body).append(host);
+ host.style.left=Math.max(4,Math.min(e.clientX,w.innerWidth-host.offsetWidth-4))+'px';
+ host.style.top=Math.max(4,Math.min(e.clientY,w.innerHeight-host.offsetHeight-4))+'px';
+ d.addEventListener('pointerdown',outside,true);d.addEventListener('keydown',key,true);
+ host.querySelector('[aria-checked=true]')?.focus({preventScroll:true});
+}
+function mountPreview(surface,sheet,source,project){
  sheet.replaceChildren(sheet.ownerDocument.importNode(source,true));
  let x=20,y=20,z=1,drag=null;
  function transform(){sheet.style.transform='translate('+x+'px,'+y+'px) scale('+z+')'}transform();
@@ -878,21 +933,21 @@ function mountPreview(surface,sheet,source){
   const r=surface.getBoundingClientRect(),cx=e.clientX-r.left,cy=e.clientY-r.top;
   x=cx-(cx-x)*z/old;y=cy-(cy-y)*z/old;transform();
  }};
- surface.oncontextmenu=e=>{e.preventDefault();clipPNG(sheet.querySelector('svg'))};
+ surface.oncontextmenu=e=>previewMenu(e,sheet.querySelector('svg'),project);
 }
 $('#popout').onclick=()=>{
- const source=previewSVG;if(!source)return;
+ const source=previewSVG,project=previewProject;if(!source)return;
  try{
   const w=window.open('','ScratchDrom_Preview','popup,width=1200,height=780');
   if(w){
-   const d=w.document;d.open();d.write('<!doctype html><html lang="ko"><meta charset="utf-8"><title>ScratchDrom 미리보기</title><style>html{height:100%}body{margin:0;background:#f3f6fb;overflow:hidden;font:13px system-ui}.surface{position:fixed;inset:0;overflow:hidden;cursor:grab;touch-action:none}#sheet{position:absolute;top:0;left:0;transform-origin:0 0;background:white;box-shadow:0 4px 14px #324b6a25;border-radius:7px;padding:12px}aside{position:fixed;right:10px;bottom:10px;color:#243c5a;background:white;padding:6px 8px;border-radius:5px;pointer-events:none}</style><div class="surface"><div id="sheet"></div></div><aside>Ctrl+휠로 확대·축소 · 드래그로 이동 · 우클릭으로 PNG 복사</aside>');d.close();
-   mountPreview(d.querySelector('.surface'),d.querySelector('#sheet'),source);
+   const d=w.document;d.open();d.write('<!doctype html><html lang="ko"><meta charset="utf-8"><title>ScratchDrom 미리보기</title><style>html{height:100%}body{margin:0;background:#f3f6fb;overflow:hidden;font:13px system-ui}.surface{position:fixed;inset:0;overflow:hidden;cursor:grab;touch-action:none}#sheet{position:absolute;top:0;left:0;transform-origin:0 0;background:white;box-shadow:0 4px 14px #324b6a25;border-radius:7px;padding:12px}aside{position:fixed;right:10px;bottom:10px;color:#243c5a;background:white;padding:6px 8px;border-radius:5px;pointer-events:none}</style><div class="surface"><div id="sheet"></div></div><aside id="popout-copy-status" role="status">Ctrl+휠로 확대·축소 · 드래그로 이동 · 우클릭으로 복사 형식 선택</aside>');d.close();
+   mountPreview(d.querySelector('.surface'),d.querySelector('#sheet'),source,project);
    try{w.focus()}catch{}
    return;
   }
  }catch{}
  const viewer=$('#preview-dialog');
- mountPreview($('#preview-surface'),$('#preview-sheet'),source);
+ mountPreview($('#preview-surface'),$('#preview-sheet'),source,project);
  if(typeof viewer.showModal==='function'){if(!viewer.open)viewer.showModal()}else viewer.setAttribute('open','');
  status('브라우저에서 새 창을 열지 못해 현재 창에 표시했습니다.');
 };
@@ -910,7 +965,7 @@ for(const [id,key,min,max] of [['signal-font-pt','fontPt',6,24],['signal-gap-pt'
 }
 $('#reset-display').onclick=()=>{if(st.display)change(()=>delete st.display)};
 $('#close-preview-dialog').onclick=()=>{const v=$('#preview-dialog');if(typeof v.close==='function')v.close();else v.removeAttribute('open')};
-$('#copy-png').onclick=()=>clipPNG();$('#preview-wrap').oncontextmenu=e=>{e.preventDefault();clipPNG()};
+$('#copy-png').onclick=()=>copyPreview();$('#preview-wrap').oncontextmenu=e=>previewMenu(e,previewSVG,previewProject);
 $('#toggle-preview').onclick=e=>{const wrap=$('#preview-wrap');wrap.hidden=!wrap.hidden;e.target.textContent=wrap.hidden?'펼치기':'접기';e.target.setAttribute('aria-expanded',!wrap.hidden)};
 $('#split').onpointerdown=e=>{e.preventDefault();const y=e.clientY,h=$('#preview-wrap').getBoundingClientRect().height;
  const move=v=>document.documentElement.style.setProperty('--preview-h',limit(h+y-v.clientY,100,window.innerHeight*.65)+'px');

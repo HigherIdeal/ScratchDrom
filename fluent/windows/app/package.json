@@ -1,6 +1,6 @@
 {
   "name":"scratchdrom",
-  "version":"3.0.2",
+  "version":"3.0.3",
   "description":"ScratchDrom timing diagram editor",
   "author":"HigherIdeal",
   "license":"MIT",
@@ -11,7 +11,7 @@
     "productName":"ScratchDrom",
     "electronVersion":"39.8.10",
     "directories":{"output":"../out"},
-    "files":["index.html","main.cjs","cli.cjs","icon.ico","LICENSE.txt","package.json"],
+    "files":["index.html","main.cjs","cli.cjs","clipboard.cjs","preload.cjs","icon.ico","LICENSE.txt","package.json"],
     "win":{"icon":"icon.ico","target":[{"target":"portable","arch":["x64"]}],"signAndEditExecutable":false,"artifactName":"ScratchDrom-${version}-Windows-x64.${ext}"}
   }
 }

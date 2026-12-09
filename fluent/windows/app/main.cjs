@@ -1,15 +1,21 @@
 'use strict';
-const { app, BrowserWindow } = require('electron');
+const { app, BrowserWindow,ipcMain } = require('electron');
 const path = require('node:path');
+const {writeClipboard}=require('./clipboard.cjs');
 const icon = path.join(__dirname, 'icon.ico');
 const webPreferences = { contextIsolation: true, nodeIntegration: false, sandbox: true };
 function openEditor() {
   const win = new BrowserWindow({ title:'ScratchDrom', width:1440, height:900,
     minWidth:760, minHeight:530, icon, backgroundColor:'#f3f5f8',
-    autoHideMenuBar:true, webPreferences });
+    autoHideMenuBar:true, webPreferences:{...webPreferences,preload:path.join(__dirname,'preload.cjs')} });
   win.webContents.on('will-navigate', event => event.preventDefault());
   win.webContents.setWindowOpenHandler(({url}) => url === 'about:blank' ?
     {action:'allow',overrideBrowserWindowOptions:{icon,autoHideMenuBar:true,webPreferences}} : {action:'deny'});
+  ipcMain.handle('scratchdrom:preview-copy',(e,kind,data)=>{
+    if(e.sender!==win.webContents || e.senderFrame!==win.webContents.mainFrame)throw Error('Invalid clipboard sender');
+    return writeClipboard(kind,data);
+  });
+  win.on('closed',()=>ipcMain.removeHandler('scratchdrom:preview-copy'));
   win.loadFile(path.join(__dirname, 'index.html'));
 }
 const args=process.argv.slice(process.defaultApp?2:1);
