@@ -20,6 +20,7 @@ function openEditor() {
 }
 const args=process.argv.slice(process.defaultApp?2:1);
 if(args[0]==='--cli'){
+  if(process.platform==='linux')app.disableHardwareAcceleration();
   const {VERSION,run}=require('./cli.cjs');
   let win, ready, watchdog;
   async function render(command,payload,format){

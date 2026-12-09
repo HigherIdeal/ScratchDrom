@@ -51,8 +51,9 @@ const schema = {
 const help=`ScratchDrom ${VERSION} · local CLI (protocol 1)
 ${Object.values(commands).map(s=>'  scratchdrom-cli '+s).join('\n')}
   scratchdrom-cli --help | <command> --help
-Agents: invoke ScratchDrom.exe --cli <command> with stdout/stderr piped, or use
-scratchdrom-cli.cmd from a Windows shell. stdout: one JSON object, no image data.
+Windows: ScratchDrom.exe --cli <command> or scratchdrom-cli.cmd.
+Linux: ./scratchdrom --cli <command> or ./scratchdrom-cli.
+Pipe stdout/stderr separately; stdout is one JSON object, not image data (except help).
 Exit 0 on success, 1 on error. Use schema for options and a complete example.
 Project and request use UTF-8 JSON files. Relative paths resolve from the caller's cwd.`;
 

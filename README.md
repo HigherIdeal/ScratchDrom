@@ -6,7 +6,19 @@
 
 ## 실행
 
-[최신 릴리스](https://github.com/HigherIdeal/ScratchDrom/releases/latest)의 Windows x64 단일 EXE는 바로 실행할 수 있습니다. CLI와 VS Code 스킬을 쓰려면 Windows x64 ZIP을 통째로 풀고 DLL과 `resources` 폴더를 그대로 두세요. EXE는 서명되지 않아 Windows 보안 정책에 따라 실행이 차단될 수 있습니다. 오프라인 HTML은 브라우저에서 사용할 수 있지만 CLI는 포함하지 않습니다.
+[최신 릴리스](https://github.com/HigherIdeal/ScratchDrom/releases/latest)에서 운영체제에 맞는 파일을 받으세요.
+
+- **Windows x64**: 단일 EXE는 설치 없이 실행합니다. CLI를 쓰려면 Windows ZIP을 통째로 풀고 `ScratchDrom.exe`와 같은 폴더의 DLL·`resources`를 그대로 두세요. EXE는 미서명입니다.
+- **RHEL 8 x86-64**: ZIP을 풀고 터미널에서 아래 명령을 실행합니다. 별도 ScratchDrom 설치, Node.js, npm, 인터넷 연결은 필요 없습니다. 데스크톱 앱은 그래픽 세션이 필요합니다.
+
+```sh
+unzip ScratchDrom-3.2.0-RHEL8-x64.zip
+cd ScratchDrom-3.2.0-RHEL8-x64
+./scratchdrom
+```
+
+최소 설치 서버에서는 OS 라이브러리가 없을 수 있습니다. `ldd app/scratchdrom | grep 'not found'`로 확인하세요. 화면 없이 CLI를 실행할 때는 `xorg-x11-server-Xvfb`와 `xorg-x11-xauth`가 필요합니다. 라이브러리나 가상 화면이 빠진 경우 시스템 관리자에게 RHEL 8 배포판 패키지 설치를 요청하세요. 기본 라이브러리는 `gtk3`, `nss`, `alsa-lib`, `mesa-libgbm`, `libxkbcommon`, `libXcomposite`, `libXdamage`, `libXrandr`, `cups-libs` 및 해당 패키지의 의존성입니다. 한글 라벨을 그릴 때는 시스템에 한글 글꼴이 필요합니다. 앱 자체는 일반 사용자로 실행하며 보안 샌드박스를 끄지 않습니다.
+
 
 ## 빠른 시작
 
@@ -42,7 +54,7 @@
 
 ## CLI / AI 에이전트
 
-압축을 푼 폴더에서 실행하세요. GUI를 띄우지 않습니다.
+압축을 푼 폴더에서 실행하세요. GUI를 띄우지 않습니다. 아래 예시는 실제 PNG·SVG와 나중에 다시 편집할 프로젝트 JSON을 생성합니다.
 
 ```powershell
 .\scratchdrom-cli.cmd --help
@@ -54,10 +66,21 @@
 .\scratchdrom-cli.cmd export --project demo.json --out demo.vsdx
 ```
 
-에이전트 호스트는 `ScratchDrom.exe`를 `["--cli", "export", "--project", "demo.json", "--out", "demo.png"]`처럼 인자 배열과 stdout/stderr 파이프로 실행하세요. 셸 명령 문자열로 조립할 필요는 없습니다. 정상 응답은 UTF-8 JSON 한 줄입니다.
+Linux:
+
+```sh
+./scratchdrom-cli --help
+./scratchdrom-cli apply --request agent-example.json --out demo.json
+./scratchdrom-cli export --project demo.json --out demo.png
+./scratchdrom-cli export --project demo.json --out demo.svg
+```
+
+**AI 에이전트 스킬**: 릴리스의 Agent Skill ZIP 안에 있는 `scratchdrom/` 폴더를 VS Code/Copilot은 `.github/skills/`, Codex는 `.agents/skills/` 아래에 놓으세요. 에이전트가 실행되는 환경에 맞는 CLI 경로를 알려주고, 처음에는 “기준 CLK와 CLK÷2, READ 뒤 ⅛T에 바뀌는 DQ를 그려서 PNG와 편집용 JSON으로 저장해 줘”처럼 요청하면 됩니다. 스킬은 로컬 CLI를 호출하며 API 키나 별도 서버가 필요 없습니다.
+
+에이전트 호스트는 `ScratchDrom.exe`(Windows) 또는 `./scratchdrom`(Linux)을 `["--cli", "export", "--project", "demo.json", "--out", "demo.png"]`처럼 인자 배열과 stdout/stderr 파이프로 실행하세요. 셸 명령 문자열로 조립할 필요는 없습니다. 정상 응답은 UTF-8 JSON 한 줄입니다.
 
 ```json
-{"protocol":1,"version":"3.1.10","ok":true,"path":"C:\\work\\demo.png","format":"png","bytes":12345}
+{"protocol":1,"version":"3.2.0","ok":true,"path":"C:\\work\\demo.png","format":"png","bytes":12345}
 ```
 
 이미지나 Base64는 stdout으로 나오지 않습니다. 호스트는 모델에 경로만 돌려주거나, 필요하면 파일을 읽어서 첨부하세요. `inspect`는 편집용 프로젝트를 반환합니다. `apply`는 기존 프로젝트를 읽어 새 JSON을 쓰거나 프로젝트 없이 새로 만들며, `--dry-run`으로 먼저 확인할 수 있습니다. 모든 행은 공통 시간축을 쓰고, 겹침/범위 초과는 자동 수정하지 않습니다. `apply`는 기존 파일을 덮어쓰지 않고, `export`도 명시적으로 `--replace`를 주었을 때만 덮어씁니다. 실패 시 종료 코드는 1이며 JSON 오류가 반환됩니다. `schema`에서 명령, 옵션, 분주·지연 샘플을 읽을 수 있습니다.
@@ -71,5 +94,7 @@ npx --no-install electron-builder --projectDir fluent/windows/app --win portable
 ```
 
 단일 EXE는 `fluent/windows/out/`에 생성됩니다. 에이전트·CLI용 폴더가 필요하면 마지막 명령의 `--win portable`을 `--win dir`로 바꾸세요. 결과는 `fluent/windows/out/win-unpacked/`에 생깁니다. 셸용 래퍼와 예제가 필요하면 `fluent/windows/`의 `scratchdrom-cli.cmd`와 `agent-example.json`을 그 폴더에 복사하세요. 기존 2.0.x 소스와 릴리스는 이전 태그에서 확인할 수 있습니다.
+
+Linux x64 ZIP은 Linux x86-64 빌드 호스트에서 `npm ci` 후 `sh fluent/linux/package.sh`로 생성합니다.
 
 [WaveDrom 라이선스 및 저작권 고지](dist/vendor/WaveDrom-LICENSE.txt)

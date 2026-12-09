@@ -1,0 +1,16 @@
+{
+  "protocol": 1,
+  "name": "Divided clock and delayed data",
+  "end": 6,
+  "marks": {"READ": 2, "NEXT": 4},
+  "ops": [
+    {"op":"row.put","id":"ck","name":"CLK"},
+    {"op":"row.put","id":"ck-div2","name":"CLK ÷2"},
+    {"op":"row.put","id":"dq","name":"DQ"},
+    {"op":"block.put","id":"reference","row":"ck","kind":"clock","start":0,"end":"END","freq":1,"edge":false},
+    {"op":"block.put","id":"divided","row":"ck-div2","kind":"clock","start":0,"end":"END","freq":0.5,"edge":false},
+    {"op":"block.put","id":"unknown","row":"dq","kind":"special","start":0,"end":"READ+1/8T","value":"x"},
+    {"op":"block.put","id":"word-zero","row":"dq","kind":"bus","start":"READ+1/8T","end":"NEXT+1/8T","value":"D0"},
+    {"op":"block.put","id":"word-one","row":"dq","kind":"bus","start":"NEXT+1/8T","end":"END","value":"D1"}
+  ]
+}

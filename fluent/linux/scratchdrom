@@ -1,0 +1,12 @@
+#!/bin/sh
+set -eu
+dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+bin="$dir/app/scratchdrom"
+if [ "${1-}" = --cli ] && [ -z "${DISPLAY-}${WAYLAND_DISPLAY-}" ]; then
+  if ! command -v xvfb-run >/dev/null || ! command -v xauth >/dev/null; then
+    printf '%s\n' '{"protocol":1,"ok":false,"error":{"code":"DISPLAY_UNAVAILABLE","message":"Headless Linux requires xorg-x11-server-Xvfb and xorg-x11-xauth."}}'
+    exit 1
+  fi
+  exec xvfb-run -a --server-args="-screen 0 1440x900x24 -nolisten tcp" "$bin" "$@"
+fi
+exec "$bin" "$@"
