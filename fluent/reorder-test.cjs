@@ -13,6 +13,7 @@ const {JSDOM}=require('jsdom');
  q('#board').getBoundingClientRect=()=>rect(100,900);
  q('#scroller').getBoundingClientRect=()=>rect(100,500);
  const setRuler=()=>{q('.ruler').getBoundingClientRect=()=>rect(100,33);};
+ w.document.elementFromPoint=(x,y)=>x>=0&&x<1000&&y>=133&&y<600?q('[data-row-track="1"]'):null;
  const ptr=(target,type,x,y)=>target.dispatchEvent(new w.MouseEvent(type,{button:0,clientX:x,clientY:y,bubbles:true,cancelable:true}));
  const key=(target,k)=>target.dispatchEvent(new w.KeyboardEvent('keydown',{key:k,bubbles:true,cancelable:true}));
  const grip=i=>q('[data-reorder="'+i+'"]');
