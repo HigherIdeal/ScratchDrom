@@ -50,6 +50,8 @@ async function test(call){
   const first=drawing.slice(firstBus,secondBus);
   assert.match(first,/<Section N="Geometry"/);assert.match(first,/<Text>.*D0<\/Text>/);
   assert.match(first,/#d8f3dc/);
+  assert.equal([...first.matchAll(/NameU="Path\./g)].length,1,'One native geometry shape, not WaveDrom tiles.');
+  assert.equal([...first.matchAll(/NameU="Label\./g)].length,1,'The bus caption remains separately editable.');
   assert.match(drawing.slice(secondBus),/<Text>.*D1<\/Text>/);
   assert.match(drawing,/NameU="clock clk8" Type="Group"/);
   const png=await run(0,'export','--project',at('styled.json'),'--out',at('demo.png'));

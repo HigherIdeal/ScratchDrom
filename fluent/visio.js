@@ -153,6 +153,32 @@ globalThis.ScratchVisio=(()=>{
    visit(svg);
    return {out,models};
  }
+ // SVG uses many clipped glyphs to render each block. A glyph is not an
+ // editor object: use one Visio shape per paint style, not one per glyph.
+ const busPaint=['#ffffff','#ffffb4','#ffe0b9','#b9e0ff','#ccfdfe','#cdfdc5','#f0c1fb','#f5c2c0'];
+ function blockShapes(items,model){
+   const caption=items.filter(o=>o.text!=null),pieces=items.filter(o=>o.text==null);
+   if(!pieces.length)return caption;
+   const shapes=new Map(),merge=(key,style,field,points)=>{
+     if(!shapes.has(key))shapes.set(key,{...style,fills:[],strokes:[]});
+     const dst=shapes.get(key);
+     for(const path of points)dst[field].push(path);
+   };
+   if(model.kind==='bus'){
+     const stroke=pieces.find(o=>o.ink);
+     const style={fill:model.fill??busPaint[model.color-2]??busPaint[0],ink:stroke?.ink,width:stroke?.width??1,dash:0};
+     for(const o of pieces){
+       if(o.fill)merge('bus',style,'fills',o.points);
+       if(o.ink)merge('bus',style,'strokes',o.points);
+     }
+   }else{
+     for(const o of pieces){
+       if(o.fill)merge('fill:'+o.fill,{fill:o.fill,width:1,dash:0},'fills',o.points);
+       if(o.ink)merge('stroke:'+o.ink+':'+o.width+':'+o.dash,{ink:o.ink,width:o.width,dash:o.dash},'strokes',o.points);
+     }
+   }
+   return [...[...shapes.values()].map(o=>({...o,box:bbox([...o.fills,...o.strokes].flat())})),...caption];
+ }
  function page(svg,state){
    const {out,models}=extract(svg,state),height=+svg.getAttribute('height');
    let next=0;
@@ -168,12 +194,18 @@ globalThis.ScratchVisio=(()=>{
           cell('VerticalAlign',1)+cell('TxtWidth',V(r-x))+cell('TxtHeight',V(b-y))+'<Section N="Character"><Row IX="0">'+cell('Size',V(o.font),'PT')+cell('Color',o.ink)+cell('Style',o.bold?1:0)+'</Row></Section>'+
           '<Section N="Paragraph"><Row IX="0">'+cell('HorzAlign',1)+'</Row></Section><Text><cp IX="0"/><pp IX="0"/>'+xml(o.text)+'</Text>';
        }else{
-         s+=cell('LinePattern',o.ink?(o.dash||1):0)+cell('LineColor',o.ink||'#000000')+cell('LineWeight',V(o.width),'PT')+
-           cell('FillPattern',o.fill?1:0)+cell('FillForegnd',o.fill||'#ffffff')+
-           '<Section N="Geometry" IX="0">'+cell('NoFill',o.fill?0:1)+cell('NoLine',o.ink?0:1);
-         let k=0;
-         for(const line of o.points)for(const [i,[px,py]] of line.entries())s+='<Row IX="'+(++k)+'" T="'+(i?'LineTo':'MoveTo')+'">'+cell('X',V(px-x))+cell('Y',V(b-py))+'</Row>';
-         s+='</Section>';
+         const fills=o.fills??(o.fill?o.points:[]),strokes=o.strokes??(o.ink?o.points:[]);
+         s+=cell('LinePattern',strokes.length?(o.dash||1):0)+cell('LineColor',o.ink||'#000000')+cell('LineWeight',V(o.width),'PT')+
+           cell('FillPattern',fills.length?1:0)+cell('FillForegnd',o.fill||'#ffffff');
+         let section=0;
+         const geometry=(items,filled)=>{
+           if(!items.length)return '';
+           let g='<Section N="Geometry" IX="'+section+++'">'+cell('NoFill',filled?0:1)+cell('NoLine',filled?1:0);
+           let k=0;
+           for(const line of items)for(const [i,[px,py]] of line.entries())g+='<Row IX="'+(++k)+'" T="'+(i?'LineTo':'MoveTo')+'">'+cell('X',V(px-x))+cell('Y',V(b-py))+'</Row>';
+           return g+'</Section>';
+         };
+         s+=geometry(fills,true)+geometry(strokes,false);
        }
        return s;
      });
@@ -186,7 +218,7 @@ globalThis.ScratchVisio=(()=>{
      const box=bbox(items.flatMap(o=>[[o.box[0],o.box[1]],[o.box[2],o.box[3]]]));
      content+=shape('Group',name,()=>transform(box,0,height)+cell('SelectMode',1)+
        (model?'<Section N="Property">'+prop('BlockId',model.id)+prop('BlockType',model.kind)+'</Section>':'')+
-       '<Shapes>'+items.map(o=>leaf(o,box[0],box[3])).join('')+'</Shapes>');
+       '<Shapes>'+(model?blockShapes(items,model):items).map(o=>leaf(o,box[0],box[3])).join('')+'</Shapes>');
    }
    return '<PageContents'+documentAttrs+'><Shapes>'+content+'</Shapes></PageContents>';
  }
