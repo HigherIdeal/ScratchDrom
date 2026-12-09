@@ -148,6 +148,7 @@
   const stepAcross=(a,b)=>a&&b&&(a.value==='z'||b.value==='z')&&(instantZ(a.b)||instantZ(b.b));
   // A gap draws a break over the held level; it is not a new waveform level.
   const holdGap=(span,prior)=>({...span,value:prior?.value||'x'});
+  const visioCap=w=>Math.min(6,Math.max(0,w)*.35);
   function drawBusLabels(drawing,spans,tag=false){
     const doc=drawing.ownerDocument;
     const fontPx=44/3,byBus=new Map();
@@ -162,8 +163,8 @@
       if(!b.value)continue;
       const first=spans[i],last=spans[j],next=spans[j+1];
       const start=first.start*T,end=last.stop*T,w=end-start;
-      const shoulder=prior&&!stepAcross(prior,first)?Math.min(9,w*.35):0;
-      const tail=next&&next.value!=='|'&&!stepAcross(last,next)?Math.min(3,(next.stop-next.start)*T/3):0;
+      const shoulder=tag?visioCap(w):prior&&!stepAcross(prior,first)?Math.min(9,w*.35):0;
+      const tail=tag?-visioCap(w):next&&next.value!=='|'&&!stepAcross(last,next)?Math.min(3,(next.stop-next.start)*T/3):0;
       const left=start+shoulder,right=end+tail,center=(left+right)/2;
       const pad=Math.min(2,(right-left)*.15),inner=right-left-2*pad;
       if(inner<=0)continue;
@@ -251,7 +252,17 @@
       }
       const x=s.start*T,w=(s.stop-s.start)*T, prior=previous?.value;
       const group=paint(s.b);
+      // The preview SVG skin draws a complete X at the next tile. Visio instead
+      // gives each placed bus its own closed silhouette on its own timestamps.
+      if(tag&&s.b?.kind==='bus'){
+        const end=x+w,a=visioCap(w);
+        const d=`M${x} 10L${x+a} 0H${end-a}L${end} 10L${end-a} 20H${x+a}Z`;
+        group.append(el(doc,'path',{d,class:'s'+(+s.value+5),...(customBus(s.b)?{style:'fill:'+customBus(s.b)}:{})}));
+        group.append(el(doc,'path',{d,class:'s1'}));
+        previous=s;continue;
+      }
       let offset=0;
+      let tail=0;
       const xAfter=s.value==='x'&&previous?.clock&&previous.b.differential;
       const next=spans[i+1];
       const xBefore=s.value==='x'&&next?.clock&&next.b.differential;
@@ -267,7 +278,18 @@
         group.append(use(doc,'gap',{x:x+w/2}));
         previous=holdGap(s,previous);continue;
       }
-      if(s.clock&&(prior!==s.value||s.edge)){
+      const busJoin=(mid,rail)=>group.append(el(doc,'path',{
+        d:(s.value==='z'?[10]:s.value==='1'?[0]:s.value==='0'?[20]:[0,20]).map(y=>`M${mid} 10L${rail} ${y}`).join(''),
+        class:'s1'
+      }));
+      const entering=tag&&!s.clock&&previous?.b?.kind==='bus';
+      if(tag&&!s.clock&&next?.b?.kind==='bus'&&!instantZ(s.b)){
+        tail=visioCap(w);
+        busJoin(x+w,x+w-tail);
+      }
+      if(entering){
+        if(!instantZ(s.b)){offset=visioCap(w);busJoin(x,x+offset);}
+      }else if(s.clock&&(prior!==s.value||s.edge)){
         const yy=s.value==='1'?0:BRICK;
         group.append(el(doc,'path',{d:`M${x} ${BRICK-yy}V${yy}`,class:'s1',
           'data-clock-edge':s.start,'data-polarity':s.value==='1'?'rise':'fall'}));
@@ -296,7 +318,7 @@
         }
         }
       }
-      level(group,s.value,x+offset,w-offset-(xBefore?xCap:0),s.b);
+      level(group,s.value,x+offset,w-offset-tail-(xBefore?xCap:0),s.b);
       if(xBefore)cross(x+w-xCap,'before');
       previous=s;
     }

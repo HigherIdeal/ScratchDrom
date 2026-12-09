@@ -52,6 +52,12 @@ async function test(call){
   assert.match(first,/#d8f3dc/);
   assert.equal([...first.matchAll(/NameU="Path\./g)].length,1,'One native geometry shape, not WaveDrom tiles.');
   assert.equal([...first.matchAll(/NameU="Label\./g)].length,1,'The bus caption remains separately editable.');
+  const sections=[...first.matchAll(/<Section N="Geometry" IX="\d+">[\s\S]*?<\/Section>/g)].map(m=>m[0]);
+  assert.equal(sections.length,2,'Fill and outline are geometry sections of the same shape.');
+  for(const part of sections){
+   assert.equal([...part.matchAll(/T="MoveTo"/g)].length,1,'One contour, no extra full-X subpaths.');
+   assert.equal([...part.matchAll(/T="LineTo"/g)].length,6,'Closed six-sided data block.');
+  }
   assert.match(drawing.slice(secondBus),/<Text>.*D1<\/Text>/);
   assert.match(drawing,/NameU="clock clk8" Type="Group"/);
   const png=await run(0,'export','--project',at('styled.json'),'--out',at('demo.png'));
