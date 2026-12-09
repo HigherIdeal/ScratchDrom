@@ -10,6 +10,8 @@ stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT HUP INT TERM
 mkdir "$stage/$name"
 cp -a "$out/linux-unpacked" "$stage/$name/app"
+# A portable ZIP cannot set up a root-owned setuid helper. Use the Chromium user-namespace sandbox.
+rm -f "$stage/$name/app/chrome-sandbox"
 cp -a skills "$stage/$name/"
 cp README.md "$stage/$name/"
 cp fluent/linux/scratchdrom fluent/linux/scratchdrom-cli fluent/windows/agent-example.json "$stage/$name/"

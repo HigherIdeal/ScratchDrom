@@ -17,7 +17,7 @@ cd ScratchDrom-3.2.0-RHEL8-x64
 ./scratchdrom
 ```
 
-최소 설치 서버에서는 OS 라이브러리가 없을 수 있습니다. `ldd app/scratchdrom | grep 'not found'`로 확인하세요. 화면 없이 CLI를 실행할 때는 `xorg-x11-server-Xvfb`와 `xorg-x11-xauth`가 필요합니다. 라이브러리나 가상 화면이 빠진 경우 시스템 관리자에게 RHEL 8 배포판 패키지 설치를 요청하세요. 기본 라이브러리는 `gtk3`, `nss`, `alsa-lib`, `mesa-libgbm`, `libxkbcommon`, `libXcomposite`, `libXdamage`, `libXrandr`, `cups-libs` 및 해당 패키지의 의존성입니다. 한글 라벨을 그릴 때는 시스템에 한글 글꼴이 필요합니다. 앱 자체는 일반 사용자로 실행하며 보안 샌드박스를 끄지 않습니다.
+최소 설치 서버에서는 OS 라이브러리가 없을 수 있습니다. `ldd app/scratchdrom | grep 'not found'`로 확인하세요. 화면 없이 CLI를 실행할 때는 `xorg-x11-server-Xvfb`와 `xorg-x11-xauth`가 필요합니다. 라이브러리나 가상 화면이 빠진 경우 시스템 관리자에게 RHEL 8 배포판 패키지 설치를 요청하세요. 기본 라이브러리는 `gtk3`, `nss`, `alsa-lib`, `mesa-libgbm`, `libxkbcommon`, `libXcomposite`, `libXdamage`, `libXrandr`, `cups-libs` 및 해당 패키지의 의존성입니다. 한글 라벨을 그릴 때는 시스템에 한글 글꼴이 필요합니다. 앱은 일반 사용자로 실행하며 Chromium의 사용자 네임스페이스 샌드박스를 사용합니다. 회사 정책에서 사용자 네임스페이스를 막아 둔 경우 샌드박스를 끄지 말고 관리자에게 실행 가능한 환경을 확인하세요.
 
 
 ## 빠른 시작
