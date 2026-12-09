@@ -1319,7 +1319,7 @@ function importWaveJSON(raw,title,warnings){
     }
     i=j;
    }
-   for(let i=0;i<(s.node?.length||0);i++)if(s.node[i]!=='.'){
+   for(let i=0;i<(s.node?.length||0);i++)if(s.node[i]!=='.'&&s.node[i]!=='|'){
     const time=i*period-shift;
     if(time>=0&&time<=MAX_T)nodes.set(s.node[i],{lane:l.id,time});
    }
@@ -1607,8 +1607,14 @@ $('#file').onchange=async e=>{
  const f=e.target.files[0];if(!f)return;
  try{
   if(f.size>MAX_PROJECT_BYTES)throw Error('프로젝트 파일이 8MB를 초과합니다.');
-  const raw=JSON.parse((await f.text()).replace(/^\uFEFF/,'')),warnings=new Set();
-  const p=readProject(raw,f.name.replace(/(?:\.wave)?\.json$/i,'').slice(0,120),warnings);
+  const source=(await f.text()).replace(/^\uFEFF/,''),warnings=new Set();
+  let raw;
+  try{raw=JSON.parse(source)}catch{
+   raw=globalThis.JSON5.parse(source);
+   if(!Array.isArray(raw?.signal))throw Error('WaveDrom 타이밍 예제에는 signal 배열이 필요합니다.');
+  }
+  const title=typeof raw?.head?.text==='string'?raw.head.text.trim().slice(0,120):'';
+  const p=readProject(raw,title||f.name.replace(/(?:\.wave)?\.json5?$|\.wavejson$/i,'').slice(0,120),warnings);
   if(history.length&&!window.confirm('다른 프로젝트를 열까요? 저장하지 않은 현재 편집 내용은 사라집니다.'))return;
   reset(p);
   status(Array.isArray(raw?.signal)&&raw.scratchdrom==null?'WaveDrom JSON을 편집용으로 열었습니다.'+(warnings.size?' 일부 표시 제외: '+[...warnings].join(', '):''):'편집용 프로젝트를 열었습니다.');

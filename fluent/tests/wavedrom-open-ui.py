@@ -78,6 +78,33 @@ with sync_playwright() as pw:
         assert saved()==edited
     open_file("Style.json",{"signal":[{"wave":"01","over":"x"}],"head":{"text":"title"}})
     expect(page.locator("#status")).to_contain_text("일부 표시 제외")
+    loose = b'''{
+      // WaveDrom examples use single quotes and bare keys.
+      signal: [
+        {name: 'clk', wave: 'P.|...', node: '.a|'},
+        ['Data', {name: 'data', wave: 'x.|25.', data: 'A B', node: '...b'},],
+      ],
+      edge: ['a~>b capture',],
+      head: {text: 'Copied timing diagram', tick: 0},
+    }'''
+    for extension in ('.json','.json5'):
+        open_file('Site' + extension, loose)
+        expect(page.locator("#status")).to_contain_text("WaveDrom JSON을 편집용으로 열었습니다.")
+        p=saved()
+        assert p["name"]=="Copied timing diagram"
+        assert [r["name"] for r in p["lanes"]]==['clk','data']
+        assert [a["label"] for a in p["arrows"]]==["capture"]
+    open_file('NotData.json',b"{signal: new Array()}")
+    expect(page.locator("#status")).to_contain_text("열 수 없습니다")
+    assert saved()==p
+    if fixture := os.environ.get("WAVEDROM_SITE_FIXTURE"):
+        open_file("AXI4.json",Path(fixture).read_bytes())
+        expect(page.locator("#status")).to_contain_text("WaveDrom JSON을 편집용으로 열었습니다.")
+        p=saved()
+        assert len(p["lanes"])==11
+        assert {g["name"] for g in p["groups"]}=={"Addr Ch","Data Ch"}
+        assert [a["label"] for a in p["arrows"]]==["accept","+2 cyc","stall"]
+        assert [b["value"] for r in p["lanes"] if r["name"]=="rdata" for b in r["blocks"] if b["kind"]=="bus"]==["D0","D1","D2","ERR"]
     assert not errors, errors
     browser.close()
 print("WaveDrom chooser: editable plain JSON, clock/level/bus/gap/phase/nested groups/nodes, native and extended round trip, malformed files leave current project intact.")
