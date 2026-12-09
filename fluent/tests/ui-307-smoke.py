@@ -69,6 +69,18 @@ with TemporaryDirectory(prefix="sd307-gui-") as temporary, sync_playwright() as 
     assert a["b"].get("block") == "clock" and a["b"]["anchor"] == "left", a
     print("PASS first-row top band → left block edge with actual browser hit-testing")
 
+    page.locator('[data-tool="clock"]').click()
+    panel=page.locator("#popover")
+    panel.locator('[data-opt="differential"]').select_option("true")
+    expect(panel.locator('[data-opt="dash"]')).to_have_value("c")
+    assert not panel.locator('[data-opt="edge"]').is_checked()
+    panel.locator('[data-opt="dash"]').select_option("t")
+    panel.locator('[data-opt="edge"]').check()
+    page.keyboard.press("Escape")
+    expect(panel).to_be_hidden()
+    print("PASS differential toggle initially dashes c and hides arrows without disabling explicit controls")
+
+
     tool("arrow")
     page.mouse.click(*xy(row(2), 1))
     page.mouse.click(box(row(2))["x"]+3*float(page.locator("#zoom").input_value()),box(".blank-canvas .track")["y"]+6)
@@ -83,6 +95,9 @@ with TemporaryDirectory(prefix="sd307-gui-") as temporary, sync_playwright() as 
         page.locator('[data-gap-row="0"]').fill(str(pt))
         page.locator('[data-gap-apply]').click()
 
+    handle=page.locator('[data-gap-edit="0"]')
+    assert handle.bounding_box()["width"]>65
+    assert handle.evaluate("(e)=>getComputedStyle(e).opacity")== "1"
     gap(0)
     assert save()["lanes"][0]["gapAfterPt"] == 0
     gap(72)
@@ -90,6 +105,7 @@ with TemporaryDirectory(prefix="sd307-gui-") as temporary, sync_playwright() as 
     assert st["lanes"][0]["gapAfterPt"] == 72 and "gapAfterPt" not in st["lanes"][1], st
     assert abs(box('[data-gap-track="0"]')["height"] - 96) < 1
     assert box(row(2))["y"] - box(row(1))["y"] == lane_pitch
+    assert page.locator('[data-gap-track="0"]').evaluate("(e)=>{const r=e.getBoundingClientRect();return document.elementFromPoint(r.x+30,r.y+r.height/2)===e}")
     print("PASS reopening zero pt and local gap without affecting adjacent pitch")
 
     tool("text")
@@ -290,7 +306,7 @@ with TemporaryDirectory(prefix="sd307-gui-") as temporary, sync_playwright() as 
             dims = visual.evaluate("""() => {
                 const b = s => document.querySelector(s).getBoundingClientRect();
                 const near = (x, y) => Math.abs(x - y) <= 1;
-                const content = b('.top-band'), first = b('.group-header,.lane,.root-add'), ruler = b('.ruler'), tool = b('[data-tool="clock"]');
+                const content = b('.top-band'), first = b('.empty-group-row,.lane,.root-add'), ruler = b('.ruler'), tool = b('[data-tool="clock"]');
                 const row = document.querySelector('[data-row-track="0"]')?.getBoundingClientRect()||b('.blank-canvas .track');
                 const workspace = b('.workspace'), preview = b('.preview'), header = b('#timeline-bar'), rail = b('.rail');
                 const lastTool = b('[data-tool="arrow"]'), tools = b('#rail');
@@ -322,14 +338,34 @@ with TemporaryDirectory(prefix="sd307-gui-") as temporary, sync_playwright() as 
                 def via(scope,kind):
                     visual.locator(f'[data-add-group="{scope}"]' if scope else '[data-add-root]').click()
                     visual.locator(f'[data-add-kind="{kind}"]').click()
+                via(None,"signal")
+                root_signal=visual.locator('[data-row-track="0"]').bounding_box()
+                root_ruler=visual.locator('.ruler').bounding_box()
+                assert root_signal["y"]==root_ruler["y"]+root_ruler["height"]
+                expect(visual.locator('.group-bar')).to_have_count(0)
+                visual.locator('#undo').click()
+                expect(visual.locator('.lane')).to_have_count(0)
                 via(None,"group")
                 g=visual.locator('[data-group-card]').get_attribute("data-group-card")
                 assert visual.locator('.lane').count()==0
-                assert visual.locator('.group-header').first.locator('[data-group-label]').text_content()=="Group 1"
-                assert visual.locator(".group-header").bounding_box()["y"]==visual.locator(".ruler").bounding_box()["y"]+28
+                assert visual.locator('.empty-group-row').first.locator('[data-group-label]').text_content()=="Group 1"
+                assert visual.locator(".empty-group-row").bounding_box()["y"]==visual.locator(".ruler").bounding_box()["y"]+28
                 via(g,"signal")
+                plain_row=visual.locator('[data-row-track="0"]').bounding_box()
+                ruler=visual.locator('.ruler').bounding_box()
+                assert plain_row["y"]==ruler["y"]+ruler["height"]
+                vertical=visual.locator(f'[data-group-label="{g}"]')
+                expect(vertical).to_be_visible()
+                assert vertical.evaluate("(e)=>getComputedStyle(e).writingMode")=="vertical-rl"
+                vertical.click()
+                name=visual.locator('#lane-panel [data-group-name]')
+                assert name.input_value()=="Group 1"
+                assert name.evaluate("(e)=>getComputedStyle(e).writingMode")=="horizontal-tb"
+                visual.keyboard.press("Escape")
+                if visual_dir:
+                    visual.screenshot(path=out / "single-row-group-1024x768.png")
                 via(g,"group")
-                child_group=visual.locator('.group-header').nth(1).locator('[data-group-card]').get_attribute("data-group-card")
+                child_group=visual.locator('.empty-group-row [data-group-card]').get_attribute("data-group-card")
                 via(child_group,"signal")
                 via(None,"signal")
                 via(None,"group")
@@ -338,7 +374,8 @@ with TemporaryDirectory(prefix="sd307-gui-") as temporary, sync_playwright() as 
                 assert visual.locator('[data-lane-index="0"]').get_attribute("data-member-group")==g
                 assert visual.locator('[data-lane-index="1"]').get_attribute("data-member-group")==child_group
                 assert visual.locator('[data-lane-index="2"]').get_attribute("data-member-group") is None
-                assert visual.locator('.group-header').last.bounding_box()["y"]<visual.locator('.root-add').bounding_box()["y"]
+                assert visual.locator('.empty-group-row').last.bounding_box()["y"]<visual.locator('.root-add').bounding_box()["y"]
+                assert visual.locator(f'[data-group-card="{child_group}"]').bounding_box()["x"]>visual.locator(f'[data-group-card="{g}"]').bounding_box()["x"]
                 visual.locator('.lane textarea').last.fill("Root Rename")
                 visual.locator('[data-add-root]').click()
                 expect(visual.locator('[data-add-kind="signal"]')).to_be_visible()
@@ -355,9 +392,9 @@ with TemporaryDirectory(prefix="sd307-gui-") as temporary, sync_playwright() as 
                 expect(visual.locator('[data-empty-group]')).to_be_visible()
                 expect(visual.locator('[data-group-card]')).to_have_count(4)
                 assert visual.locator('[data-group-card="request"]').get_attribute("data-depth") == "1"
-                card_x = visual.locator('[data-group-card]').first.bounding_box()["x"]
+                card_x = visual.locator('.group-bar').first.bounding_box()["x"]
                 visual.locator('#scroller').evaluate("(e) => e.scrollLeft=320")
-                assert abs(visual.locator('[data-group-card]').first.bounding_box()["x"] - card_x) <= 1
+                assert abs(visual.locator('.group-bar').first.bounding_box()["x"] - card_x) <= 1
                 visual.locator('#scroller').evaluate("(e) => e.scrollLeft=0")
                 visual.locator('[data-tool="clock"]').click()
                 p1 = visual.locator("#popover").bounding_box()

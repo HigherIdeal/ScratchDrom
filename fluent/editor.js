@@ -212,6 +212,7 @@ pop.oninput=e=>{
  if(['len','start','phase','duty','color','from','to','slew'].includes(k))v=+v;
  if(k==='phase'){e.target.removeAttribute('aria-invalid');e.target.setCustomValidity('');}
  if(k==='negative'||k==='differential')v=v==='true';
+ if(k==='differential'&&v&&!options.differential){options.dash='c';options.edge=false;}
  options[k]=v;
  if(k==='differential'||k==='clockShape'||(k==='value'&&tool==='special')){
   if(!options.differential)options.dash=['t','both'].includes(options.dash)?'t':'none';
@@ -240,7 +241,7 @@ function sanitize(o){
  if(k==='special'&&v.value==='z')v.zStyle=o.zStyle==='step'?'step':'slope';
  if(k==='clock'){
   v.clockShape=o.clockShape==='slew'?'slew':'square';v.slew=valid(o.slew,1,45,ScratchTiming.DEFAULT_SLEW);
-  v.differential=!!o.differential;v.dash=['none','t','c','both'].includes(o.dash)?o.dash:'none';
+  v.differential=!!o.differential;v.dash=['none','t','c','both'].includes(o.dash)?o.dash:(v.differential?'c':'none');
   if(!v.differential)v.dash=['t','both'].includes(v.dash)?'t':'none';
  }
  v.phase=Math.min(v.phase,MAX_T-v.start-1/16);v.len=Math.min(v.len,MAX_T-pos(v));v.value=String(v.value||'').slice(0,120);return v;
@@ -281,8 +282,8 @@ function rulerTicks(left){
  const px=zoom(),first=Math.max(0,Math.floor(left/px)-2),last=Math.min(cols-1,Math.ceil((left+(scroller.clientWidth||1366))/px)+2);
  return Array.from({length:last-first+1},(_,j)=>{const i=first+j;return '<span style="left:'+i*px+'px">'+i+'</span>'}).join('');
 }
-const ACTIVE_TOP=18,GROUP_H=32,ADD_H=36;
-let layout=[], outline=[], topBand=0, contentTop=0, canvasHeight=ADD_H;
+const ACTIVE_TOP=18,EMPTY_GROUP_H=28,ADD_H=36;
+let layout=[], groupBars=[], emptyGroups=[], topBand=0, contentTop=0, canvasHeight=ADD_H;
 const fallbackGap=()=>st.display?.gapPt??7.5;
 const rowGap=i=>i+1<st.lanes.length?(st.lanes[i]?.gapAfterPt??fallbackGap()):0;
 function groupStructure(groups=catalog()){
@@ -315,43 +316,34 @@ function groupStructure(groups=catalog()){
  }
  return {paths,members,siblings,insertAt};
 }
-function buildOutline(groups){
- const {paths,members,siblings,insertAt}=groupStructure(groups),emptyAt=new Map();
- function visit(parent){
-  for(const g of siblings.get(parent)||[]){
-   if(!members.has(g.id)){
-    const at=insertAt(g.id);
-    if(!emptyAt.has(at))emptyAt.set(at,[]);
-    emptyAt.get(at).push(chain(g.id,groups));
-   }
-   visit(g.id);
+function groupBands(groups){
+ const {paths,members,siblings}=groupStructure(groups),stack=[],bands=[],empty=[];
+ paths.forEach((path,i)=>{
+  while(stack.length&&stack.some((b,k)=>b.group!==path[k]))stack.pop();
+  for(let depth=stack.length;depth<path.length;depth++){
+   const band={group:path[depth],depth,first:i,last:i};
+   bands.push(band);stack.push(band);
+  }
+  for(const band of stack)band.last=i;
+ });
+ function visit(parent,depth){
+  for(const group of siblings.get(parent)||[]){
+   if(!members.has(group.id))empty.push({group,depth});
+   visit(group.id,depth+1);
   }
  }
- visit(null);
- const result=[];let previous=[];
- const headers=path=>{
-  for(let depth=0;depth<path.length;depth++){
-   if(path.slice(0,depth+1).every((g,i)=>g===previous[i]))continue;
-   result.push({group:path[depth],depth,empty:!members.has(path[depth].id)});
-  }
-  previous=path;
- };
- for(let i=0;i<=paths.length;i++){
-  for(const path of emptyAt.get(i)||[])headers(path);
-  if(i<paths.length){headers(paths[i]);result.push({index:i,depth:paths[i].length})}
- }
- return result;
+ visit(null,0);
+ return {bands,empty};
 }
 function makeLayout(){
- let top=0;layout=[];
- outline=buildOutline(catalog());
- for(const entry of outline){
-  if(entry.group){top+=GROUP_H;continue}
-  const gap=rowGap(entry.index)*4/3;
-  layout[entry.index]={top,bottom:top+R,center:top+R/2,gap};
-  top+=R+gap;
- }
- canvasHeight=top+ADD_H;
+ let top=0;
+ layout=st.lanes.map((_,index)=>{
+  const gap=rowGap(index)*4/3,row={top,bottom:top+R,center:top+R/2,gap};
+  top+=R+gap;return row;
+ });
+ const {bands,empty}=groupBands(catalog());
+ groupBars=bands;emptyGroups=empty;
+ canvasHeight=top+EMPTY_GROUP_H*empty.length+ADD_H;
  // Leave breathing room only for objects actually extending above the first row.
  const yById=new Map(st.lanes.map((l,i)=>[l.id,layout[i].center]));
  const geo={x:t=>t*zoom(),y:key=>yById.get(key),rowHeight:R};
@@ -395,7 +387,7 @@ function positionOnLane(y){
 function gapMarkup(l,i){
  if(!l||i+1>=st.lanes.length)return '';
  const pt=rowGap(i),label=(i+1)+'번째 행 아래 간격 설정';
- return '<div class="row-gap" style="--gap:'+pt*4/3+'px"><div class="name">'+'<button type="button" class="gap-target" data-gap-edit="'+i+'" aria-label="'+label+'" title="'+label+'">···</button>'+'</div><div class="track gap-track" data-gap-track="'+i+'"></div></div>';
+ return '<div class="row-gap" style="--gap:'+pt*4/3+'px"><div class="name"><button type="button" class="gap-target" data-gap-edit="'+i+'" aria-label="'+label+'" title="'+label+' · '+pt+' pt"></button></div><div class="track gap-track" data-gap-track="'+i+'"></div></div>';
 }
 function renderGrid(){
  cols=Math.min(MAX_T,Math.max(cols,st.cycles+8,Math.ceil(scroller.clientWidth/zoom())+1));
@@ -403,18 +395,18 @@ function renderGrid(){
  board.classList.toggle('arrow-mode',tool==='arrow'&&!options?.id);
  const px=zoom(),step=snap();const left=scroller.scrollLeft,top=scroller.scrollTop;
  board.style.setProperty('--top-band',topBand+'px');
+ board.style.setProperty('--group-depth',String(groupBars.reduce((d,b)=>Math.max(d,b.depth+1),0)));
  board.style.setProperty('--major',px+'px');board.style.setProperty('--minor',px*step+'px');board.style.setProperty('--width',(px*cols)+'px');
  board.innerHTML='<div class="ruler"><div class="name muted">신호</div><div class="ticks">'+rulerTicks(left)+'</div></div><div class="top-band"><div class="name"></div><div class="track"></div></div>'
- +outline.map(entry=>{
-   if(entry.group)return groupRow(entry);
-   const i=entry.index,l=st.lanes[i],name=l.name;
+ +st.lanes.map((l,i)=>{
+   const name=l.name;
    const pair=ScratchTiming.differentialNames(l),caption=pair?
     '<div class="diff-names">'+pair.map((v,k)=>'<button type="button" data-diff-row="'+i+'" data-diff-side="'+k+'" aria-label="'+(k?'아래':'위')+' 차동 신호 이름: '+esc(v)+'" title="'+esc(v)+' · 더블클릭해 편집">'+esc(v)+'</button>').join('')+'</div>':
     '<textarea rows="1" class="row-name" aria-label="신호 이름" data-row="'+i+'" maxlength="48" style="--name-lines:'+Math.min(3,name.split('\n').length)+'">'+esc(name)+'</textarea>';
    const grip=l?'<button type="button" class="row-grip" data-reorder="'+i+'" aria-label="'+esc(name)+' 순서 이동" title="드래그하여 행 이동 또는 그룹에 배치 · ↑↓로 행 이동">'+sim('M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01')+'</button>':'';
-   return '<div class="lane"><div class="name" data-lane-index="'+i+'" style="--indent:'+Math.min(entry.depth,6)+'"'+(l.group?' data-member-group="'+esc(l.group.id)+'" title="소속 그룹: '+esc(l.group.name)+'"':'')+'>'+grip+caption+('<button type="button" data-remove="'+l.id+'" aria-label="신호 행 삭제" title="신호 행 삭제">×</button>')+'</div><div class="track" data-row-track="'+i+'">'+(l?.blocks||[]).filter(b=>!isOverlay(b)).map(b=>blockHTML(b,px)).join('')+'</div></div>'+gapMarkup(l,i);
- }).join('')+'<div class="root-add"><div class="name"><button type="button" data-add-root aria-label="신호 또는 그룹 추가" title="신호 또는 그룹 추가">＋</button></div><div class="track"></div></div><div class="blank-canvas"><div class="name"></div><div class="track"></div></div>'+
- '<svg id="notes-back" xmlns="'+NS+'" width="'+(px*cols)+'" height="'+(canvasHeight+topBand)+'"></svg><svg id="notes" xmlns="'+NS+'" width="'+(px*cols)+'" height="'+(canvasHeight+topBand)+'"></svg><div id="selection"></div><div id="placement" hidden></div><div id="row-drop-line" hidden></div>';
+   return '<div class="lane"><div class="name" data-lane-index="'+i+'"'+(l.group?' data-member-group="'+esc(l.group.id)+'" title="소속 그룹: '+esc(l.group.name)+'"':'')+'>'+grip+caption+('<button type="button" data-remove="'+l.id+'" aria-label="신호 행 삭제" title="신호 행 삭제">×</button>')+'</div><div class="track" data-row-track="'+i+'">'+(l?.blocks||[]).filter(b=>!isOverlay(b)).map(b=>blockHTML(b,px)).join('')+'</div></div>'+gapMarkup(l,i);
+ }).join('')+emptyGroups.map(emptyGroupRow).join('')+'<div class="root-add"><div class="name"><button type="button" data-add-root aria-label="신호 또는 그룹 추가" title="신호 또는 그룹 추가">＋</button></div><div class="track"></div></div><div class="blank-canvas"><div class="name"></div><div class="track"></div></div>'+
+ groupBars.map(groupBar).join('')+'<svg id="notes-back" xmlns="'+NS+'" width="'+(px*cols)+'" height="'+(canvasHeight+topBand)+'"></svg><svg id="notes" xmlns="'+NS+'" width="'+(px*cols)+'" height="'+(canvasHeight+topBand)+'"></svg><div id="selection"></div><div id="placement" hidden></div><div id="row-drop-line" hidden></div>';
  scroller.scrollLeft=left;scroller.scrollTop=top;drawOverlay();drawPlacement();
 }
 function render(){
@@ -514,7 +506,7 @@ function paintSelection(){
  sel.innerHTML='<svg class="selection" aria-hidden="true" style="left:'+a*px+'px;top:'+layout[c].top+'px" width="'+w+'" height="'+h+'">'+fill+'</svg>';
 }
 function point(e,clamp=false,nearest=false){
- const t=board.querySelector('.track');if(!t||!layout.length||(!clamp&&e.target?.closest?.('.group-header,.root-add')&&tool!=='arrow'))return null;
+ const t=board.querySelector('.track');if(!t||!layout.length||(!clamp&&e.target?.closest?.('.empty-group-row,.root-add')&&tool!=='arrow'))return null;
  if(!clamp&&scroller.clientWidth>0){const b=scroller.getBoundingClientRect();
   if(e.target?.closest?.('.name'))return null;
   if(e.clientX<b.left||e.clientX>=b.left+scroller.clientWidth||e.clientY<board.querySelector('.ruler').getBoundingClientRect().bottom||e.clientY>=b.top+scroller.clientHeight)return null;
@@ -698,9 +690,9 @@ board.addEventListener('pointerdown',e=>{
  }
  const groupGrip=e.target.closest('[data-group-move]');
  if(groupGrip){
-  e.preventDefault();closeLanePanel();groupGrip.focus({preventScroll:true});
+  e.preventDefault();groupGrip.focus({preventScroll:true});
   rowDrag={kind:'group',key:groupGrip.dataset.groupMove,targets:allowableParents(groupGrip.dataset.groupMove),id:e.pointerId,x:e.clientX,y:e.clientY,startX:e.clientX,startY:e.clientY};
-  board.setPointerCapture?.(e.pointerId);return;
+  return; // capture only a real drag, not the click that opens horizontal label editing
  }
  const grip=e.target.closest('[data-reorder]');
  if(grip){
@@ -712,7 +704,7 @@ board.addEventListener('pointerdown',e=>{
   board.setPointerCapture?.(e.pointerId);
   return;
  }
- if(e.target.closest('.name,.ruler'))return;
+ if(e.target.closest('.name,.ruler,.group-band'))return;
  if(tool==='arrow'&&!options?.id){
   const p=arrowPoint(e);if(!p)return;
   e.preventDefault();board.focus({preventScroll:true});place(p);return;
@@ -765,6 +757,7 @@ window.addEventListener('pointermove',e=>{
   d.x=e.clientX;d.y=e.clientY;
   if(!d.active&&Math.hypot(d.x-d.startX,d.y-d.startY)>=4){
    d.active=true;board.classList.add('reordering');$('.workspace').classList.add('dragging-row');
+   if(d.kind==='group'){closeLanePanel();board.setPointerCapture?.(d.id)}
    $('#ungroup-target').hidden=d.kind==='group'?!groupById(d.key)?.parent:!st.lanes[d.from].group;paintRowDrag();
   }
   return;
@@ -917,12 +910,17 @@ function writeGroups(groups){
  if(groups.size)st.groups=[...groups.values()];
  else delete st.groups;
 }
-function groupRow({group:g,depth,empty}){
- const caption=esc(g.name);
- return '<div class="group-header" data-group-row="'+g.id+'"><div class="name group-card" data-group-card="'+g.id+'" data-depth="'+depth+'"'+(empty?' data-empty-group':'')+' style="--indent:'+Math.min(depth,6)+'">'+
- '<button type="button" class="group-grip" data-group-move="'+g.id+'" aria-label="'+caption+' 그룹 이동 · 드래그" title="다른 그룹에 끌어 놓기">'+sim('M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01')+'</button>'+
- '<button type="button" class="group-label" data-group-label="'+g.id+'" aria-label="'+caption+' 그룹 편집" title="'+caption+'">'+caption+'</button>'+
- '<button type="button" data-add-group="'+g.id+'" aria-label="'+caption+' 안에 신호 또는 그룹 추가" title="그룹 안에 추가">＋</button></div><div class="track"></div></div>';
+function groupButtons(g){
+ const label=esc(g.name);
+ return '<button type="button" class="group-label" data-group-label="'+g.id+'" data-group-move="'+g.id+'" aria-label="'+label+' 그룹 편집 또는 드래그로 이동" title="'+label+' · 클릭해 편집, 드래그해 이동"><span>'+label+'</span></button>'+
+ '<button type="button" data-add-group="'+g.id+'" aria-label="'+label+' 안에 신호 또는 그룹 추가" title="그룹 안에 추가">＋</button>';
+}
+function groupBar({group:g,depth,first,last}){
+ const start=layout[first].top-topBand,height=layout[last].bottom-layout[first].top;
+ return '<div class="group-band" style="--group-top:'+start+'px;--group-height:'+height+'px;--group-index:'+depth+'"><div class="group-card group-bar" data-group-card="'+g.id+'" data-depth="'+depth+'" data-first-row="'+first+'" data-last-row="'+last+'">'+groupButtons(g)+'</div></div>';
+}
+function emptyGroupRow({group:g,depth}){
+ return '<div class="empty-group-row"><div class="name group-card empty-group-card" data-group-card="'+g.id+'" data-depth="'+depth+'" data-empty-group style="--indent:'+Math.min(depth,6)+'">'+groupButtons(g)+'</div><div class="track"></div></div>';
 }
 function paintGroupHighlight(){
  const groups=catalog();
@@ -1045,7 +1043,7 @@ function showLaneMenu(i,spacing=false){
  }
 }
 board.addEventListener('click',e=>{
- const plus=e.target.closest('[data-add-root],[data-add-group]'),label=e.target.closest('[data-group-label],[data-group-move]'),gap=e.target.closest('[data-gap-edit]');
+ const plus=e.target.closest('[data-add-root],[data-add-group]'),label=e.target.closest('[data-group-label]'),gap=e.target.closest('[data-gap-edit]');
  if(plus){openAddMenu(plus);return}
  if(label)showGroupCard(label.dataset.groupLabel||label.dataset.groupMove);
  if(gap)showLaneMenu(+gap.dataset.gapEdit,true);

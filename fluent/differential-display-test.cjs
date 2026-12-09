@@ -34,6 +34,34 @@ const {JSDOM}=require('jsdom');
  const snugSVG=isolated.ScratchTiming.render(mount,snug);
  assert.deepEqual([...snugSVG.querySelectorAll('[data-diff-x-boundary]')].map(x=>x.getAttribute('d')),
    ['M40 0L42.5 20M40 20L42.5 0','M42.5 0L45 20M42.5 20L45 0','M85 0L91 20M85 20L91 0']);
+ const points=d=>{
+  const values=d.match(/-?\d+(?:\.\d+)?/g).map(Number);
+  return values.flatMap((x,i)=>i%2?[]:[[x,values[i+1]]]);
+ };
+ for(const negative of [false,true]){
+  const candidate=structuredClone(project.project);
+  candidate.lanes[0].blocks=[{...clock,start:0,phase:0,len:4,dash:undefined,negative}];
+  const draw=()=>isolated.ScratchTiming.render(mount,candidate);
+  let svg=draw();
+  assert.equal(svg.querySelectorAll('[data-diff-edge]').length,0);
+  assert.equal(svg.querySelector('[data-clock-line=t]').style.strokeDasharray,'');
+  assert.equal(svg.querySelector('[data-clock-line=c]').style.strokeDasharray,'4 3');
+  Object.assign(candidate.lanes[0].blocks[0],{edge:true,dash:'none'});
+  svg=draw();
+  assert.equal(svg.querySelector('[data-clock-line=c]').style.strokeDasharray,'');
+  const trace=points(svg.querySelector('[data-clock-line=t]').getAttribute('d')),marks=[...svg.querySelectorAll('[data-diff-edge]')];
+  assert.equal(marks.length,4);
+  for(const marker of marks){
+   assert.equal(marker.getAttribute('data-diff-edge'),negative?'fall':'rise');
+   const [a,tip,c]=points(marker.getAttribute('d')),mid=[(a[0]+c[0])/2,(a[1]+c[1])/2];
+   assert.ok(tip[0]>mid[0]);
+   assert.equal(Math.sign(tip[1]-mid[1]),negative?1:-1);
+   assert.ok(trace.slice(1).some(([x1,y1],i)=>{
+    const [x0,y0]=trace[i];
+    return tip[0]>=x0&&tip[0]<=x1&&[tip,mid].every(([x,y])=>Math.abs((x-x0)*(y1-y0)-(y-y0)*(x1-x0))<1e-4);
+   }));
+  }
+ }
  isolated.close();
  const preview=()=>q('#WaveDrom_Display_0 svg'),oldHeight=+preview().getAttribute('height');
  const defaultPt=q('#wavelane_1_0 > text').style.fontSize;

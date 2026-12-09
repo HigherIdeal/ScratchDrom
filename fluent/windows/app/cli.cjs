@@ -152,7 +152,8 @@ function apply(p,r){
      const start=own(o,'start')?time(o.start,marks):b?.start;
      const stop=own(o,'end')?time(o.end,marks):b&&b.start+b.len;
      need(Number.isFinite(start)&&Number.isFinite(stop)&&stop-start>=1/16-1e-9,'Expected start < end and length ≥ 1/16T.');
-     const block={value:'',phase:0,...blockOptions[kind],...(b?.kind===kind?b:null),...values(o,keys),kind,id:o.id,start,len:stop-start};
+     const block={value:'',phase:0,...blockOptions[kind],...(b?.kind===kind?b:null),
+      ...(kind==='clock'&&o.differential===true&&!b?.differential?{edge:false,dash:'c'}:null),...values(o,keys),kind,id:o.id,start,len:stop-start};
      need(typeof block.phase==='number'&&block.phase>=0&&block.phase<=32,'Phase must be 0–32T.');
      if(kind==='pwl'&&block.points!=null)need(Array.isArray(block.points)&&block.points.length>=2&&block.points.length<=256&&block.points.every(v=>typeof v==='number'&&v>=0&&v<=1),'PWL points must contain 2–256 levels in 0–1.');
      if(old===l)l.blocks.splice(l.blocks.indexOf(b),1,block);

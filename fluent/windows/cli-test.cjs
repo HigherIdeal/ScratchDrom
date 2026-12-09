@@ -109,6 +109,9 @@ async function test(call){
   assert.equal(checked.rows,3);
   assert.equal(checked.project.project.lanes[0].gapAfterPt,28);
   assert.equal(checked.project.project.lanes[1].group.id,'inputs');
+  const diff=checked.project.project.lanes[1].blocks.find(b=>b.id==='clk8');
+  assert.equal(diff.dash,'c','A newly differential clock defaults CK_c to dashed.');
+  assert.equal(diff.edge,false,'A newly differential clock defaults its arrow off.');
   assert.equal(checked.project.project.lanes[0].name,'Clock\nReference');
   assert.equal(checked.project.project.arrows[0].a.offset,-.9);
   assert.equal(checked.project.project.arrows[0].b.offset,1.1);

@@ -228,19 +228,31 @@
     const half=b.clockShape==='slew'?Math.min(num(b.slew,DEFAULT_SLEW)/100,p*Math.min(ratio(b),1-ratio(b))*.9)/2:0;
     const first=spans[0],last=spans.at(-1),y=s=>s.value==='1'?0:BRICK;
     const points=[[first.start,half&&!fromUnknown?BRICK/2:y(first)]];
-    if(half&&!fromUnknown)points.push([Math.min(first.start+half,first.stop),y(first)]);
+    const slopes=new Map();
+    if(half&&!fromUnknown){
+      const next=[Math.min(first.start+half,first.stop),y(first)];points.push(next);slopes.set(first,[points[0],next]);
+    }
     for(let i=1;i<spans.length;i++){
       const s=spans[i],prior=spans[i-1],lo=Math.max(prior.start,s.start-half),hi=Math.min(s.stop,s.start+half);
-      points.push([lo,y(prior)],[hi,y(s)]);
+      const slope=[[lo,y(prior)],[hi,y(s)]];points.push(...slope);slopes.set(s,slope);
     }
     points.push([last.stop,y(last)]);
     for(const line of b.differential?['t','c']:['t']){
       const d=points.map(([x,v],i)=>(i?'L':'M')+Number((x*T).toFixed(6))+' '+(line==='c'?BRICK-v:v)).join(' ');
-      const dashed=b.dash===line||b.dash==='both';
+      const dash=b.dash??(b.differential?'c':'none'),dashed=dash===line||dash==='both';
       drawing.append(el(doc,'path',{d,class:'s1','data-clock-line':line,
         'data-clock-shape':half?'slew':'square',...(dashed?{style:'stroke-dasharray:4 3'}:{})}));
     }
     for(const s of spans)if(s.edge){
+      if(b.differential&&half){
+        const slope=slopes.get(s);if(!slope)continue;
+        const [[x0,y0],[x1,y1]]=slope,dx=(x1-x0)*T,dy=y1-y0,len=Math.hypot(dx,dy);
+        if(len<EPS)continue;
+        const ux=dx/len,uy=dy/len,tip=[x0*T+dx*.72,y0+dy*.72],length=Math.min(6,len*.55),cx=tip[0]-ux*length,cy=tip[1]-uy*length;
+        const pt=(x,y)=>Number(x.toFixed(6))+' '+Number(y.toFixed(6));
+        drawing.append(el(doc,'path',{d:'M'+pt(cx-uy*2.3,cy+ux*2.3)+'L'+pt(...tip)+'L'+pt(cx+uy*2.3,cy-ux*2.3)+'Z',class:'s6','data-diff-edge':s.value==='1'?'rise':'fall'}));
+        continue;
+      }
       const marker=svg.querySelector(s.value==='1'?'#Pclk path':'#Nclk path')?.cloneNode();
       if(marker){marker.setAttribute('transform','translate('+(s.start*T)+' 0)');drawing.append(marker);}
     }

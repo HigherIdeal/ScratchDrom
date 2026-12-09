@@ -89,7 +89,7 @@ const run=async()=>{
  state=await save();
  check(state.lanes[1].group.name==='Read\npaths'&&state.lanes[2].group.id===child.id,'Drag did not assign groups.');
  check(state.groups.find(g=>g.id===child.id).parent===parent.id,'Drag did not nest child.');
- check(card(child.id).dataset.depth==='1'&&!card(child.id).closest('.lane')&&card(child.id).closest('.group-header'),'Nested group is not on its own inline group header.');
+ check(card(child.id).dataset.depth==='1'&&!card(child.id).closest('.lane')&&card(child.id).closest('.group-band'),'Nested group is not on its own vertical group band.');
  check(q('#WaveDrom_Display_0 [data-visio-group="Parent"]')&&all('#WaveDrom_Display_0 [data-visio-group]').some(g=>g.getAttribute("data-visio-group")==="Read\npaths"),'Hierarchy was not rendered.');
  drag(q('[data-group-move="'+parent.id+'"]'),card(child.id));
  check((await save()).groups.every(g=>g.id!==parent.id||!g.parent),'A cycle was introduced.');
@@ -98,6 +98,10 @@ const run=async()=>{
  check(state.groups.length===1&&!state.groups[0].parent&&state.lanes[1].group.id===child.id,'Removing a parent should lift its child while retaining membership.');
  q('#undo').click();
  check(card(child.id).dataset.depth==='1','Undo did not restore group nesting.');
+ const childRect=card(child.id).getBoundingClientRect(),parentRect=card(parent.id).getBoundingClientRect();
+ check(parentRect.x<childRect.x&&Math.abs(parentRect.y-childRect.y)<1,'Parent and child are not adjacent parallel bars.');
+ check(Math.abs(childRect.height-(track(2).getBoundingClientRect().bottom-track(1).getBoundingClientRect().top)+4)<2,'Group bar does not span its real row bounds.');
+
 
 };
 try{
