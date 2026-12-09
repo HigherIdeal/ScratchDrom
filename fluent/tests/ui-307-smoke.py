@@ -12,6 +12,7 @@ from playwright.sync_api import sync_playwright, expect
 source = Path(__file__).resolve().parents[1]
 chrome = os.environ.get("CHROMIUM") or str(source.parents[1] / ".artifact-renders/chromium/chrome-headless-shell-linux64/chrome-headless-shell")
 screenshot = os.environ.get("SCREENSHOT")
+visual_dir = os.environ.get("SCREENSHOT_DIR")
 project = {"format": "ScratchDrom", "version": 1, "project": {"name": "Layout QA", "cycles": 8, "lanes": [
     {"id": "clk", "name": "Clock", "blocks": [{"id": "clock", "kind": "clock", "start": 1, "len": 4, "phase": 0, "value": "", "freq": 1, "duty": 50, "edge": False, "negative": False}]},
     {"id": "dq", "name": "Data", "blocks": [{"id": "data", "kind": "bus", "start": 0, "len": 4, "phase": 0, "value": "DQ", "color": 5}]},
@@ -65,7 +66,7 @@ with TemporaryDirectory(prefix="sd307-gui-") as temporary, sync_playwright() as 
     assert st["lanes"][0]["blocks"][0]["len"] == 4, st
     a, = st["arrows"]
     assert a["a"]["lane"] == "clk" and a["a"]["offset"] < -.5, a
-    assert a["b"]["block"] == "clock" and a["b"]["anchor"] == "left", a
+    assert a["b"].get("block") == "clock" and a["b"]["anchor"] == "left", a
     print("PASS first-row top band → left block edge with actual browser hit-testing")
 
     tool("arrow")
@@ -112,24 +113,66 @@ with TemporaryDirectory(prefix="sd307-gui-") as temporary, sync_playwright() as 
     assert page.locator('#WaveDrom_Display_0 svg.WaveDrom tspan', has_text="X").count()
     print("PASS text in gap, Enter newline, Ctrl+Enter applies, preview renders both lines")
 
-    page.locator('#group-tool').click()
-    page.locator('[data-lane-index="0"]').click()
-    page.locator('[data-lane-index="1"]').click()
-    expect(page.locator('[data-group-first]')).to_have_value("0")
-    expect(page.locator('[data-group-last]')).to_have_value("1")
-    page.locator('[data-group-name]').fill("Read\npaths")
-    page.locator('[data-group-action="create"]').click()
+    if visual_dir:
+        out = Path(visual_dir)
+        out.mkdir(parents=True, exist_ok=True)
+
+    def make_group(name):
+        page.locator('#group-tool').click()
+        page.locator('[data-group-name]').fill(name)
+        if visual_dir:
+            page.screenshot(path=out / "create-group.png")
+        page.locator('[data-group-action="create"]').click()
+
+    def middle(rect):
+        return rect["x"] + rect["width"] / 2, rect["y"] + rect["height"] / 2
+
+    def drag_row(index, target):
+        handle = page.locator(f'[data-reorder="{index}"]')
+        handle.scroll_into_view_if_needed()
+        page.mouse.move(*middle(handle.bounding_box()))
+        page.mouse.down()
+        page.mouse.move(*middle(handle.bounding_box()), steps=2)
+        x, y = middle(handle.bounding_box())
+        page.mouse.move(x - 8, y, steps=4)
+        page.mouse.move(*middle(box(target)), steps=8)
+        expect(page.locator(target)).to_have_attribute("data-drop-hot", "")
+        if visual_dir and target == '[data-group-empty]':
+            page.screenshot(path=out / "drop-into-group.png")
+        page.mouse.up()
+
+    make_group("Read\npaths")
+    st = save()
+    assert len(st.get("emptyGroups", [])) == 1 and not any("group" in lane for lane in st["lanes"]), st
+    page.once("dialog", lambda dialog: dialog.accept())
+    page.locator("#file").set_input_files({"name": "QA-empty-group.json", "mimeType": "application/json",
+                                         "buffer": json.dumps({**project, "project": st}).encode()})
+    expect(page.locator("#status")).to_have_text("편집용 프로젝트를 열었습니다.")
+    expect(page.locator('[data-group-empty]')).to_have_count(1)
+    drag_row(0, '[data-group-empty]')
     card = page.locator('[data-group-card]')
     expect(card).to_have_count(1)
     assert card.evaluate("(e) => !e.closest('.lane')")
+    drag_row(2, '[data-group-card]')
     st = save()
+    assert [l["id"] for l in st["lanes"]] == ["clk", "cmd", "dq"], st
     assert st["lanes"][0]["group"] == st["lanes"][1]["group"] and st["lanes"][1]["group"]["name"] == "Read\npaths", st
-    assert not st["lanes"][2].get("group"), st
+    assert not st["lanes"][2].get("group") and not st.get("emptyGroups"), st
+    assert {a["b"].get("block") for a in st["arrows"]} == {"clock", None}, st
+    drag_row(1, '#ungroup-target')
+    assert "group" not in save()["lanes"][1]
+    page.locator('#undo').click()
+    assert save()["lanes"][1]["group"]["name"] == "Read\npaths"
     card.click()
     page.locator('[data-group-name]').fill("Renamed")
     page.locator('[data-group-action="rename"]').click()
     assert save()["lanes"][0]["group"]["name"] == "Renamed"
-    print("PASS explicit row range, independently displayed group card, multiline group and rename")
+    # Reordering within or beyond a group remains independent from membership.
+    page.locator('[data-reorder="1"]').focus()
+    page.keyboard.press("ArrowDown")
+    assert [l["id"] for l in save()["lanes"]] == ["clk", "dq", "cmd"]
+    assert page.locator('[data-group-card]').count() == 2
+    print("PASS persistent empty group, actual drag/drop, regroup/reorder, anchors, drag-out, Undo and rename")
 
     page.locator('.block[data-item="clock"]').click(button="right")
     swatch = page.locator('#format-popover [data-opt="border"][aria-label="빨강"]')
@@ -168,4 +211,68 @@ with TemporaryDirectory(prefix="sd307-gui-") as temporary, sync_playwright() as 
     edit.press("Control+Enter")
     assert save()["lanes"][0]["differentialNames"] == ["C\nK", "CK_c"]
     print("PASS differential labels use normal font sizes in both editor and preview; independent multiline edit")
+    assert not errors, errors
+
+    # Exercise the layout at three desktop sizes with and without content.
+    visual = browser.new_page()
+    visual.on("pageerror", lambda error: errors.append(str(error)))
+    path = (temp / "ScratchDrom-Fluent-Prototype.html").as_uri()
+    dense = {"format": "ScratchDrom", "version": 1, "project": {
+        "name": "DDR Timing · Read return", "cycles": 12, "arrows": [],
+        "lanes": [{"id": f"lane-{i}", "name": name,
+                   **({"group": {"id": group, "name": group_name}} if group else {}),
+                   "blocks": [{"id": f"b-{i}", "kind": kind, "start": start, "len": length, "phase": phase, "value": value,
+                               **({"freq": 1, "duty": 50, "edge": True, "negative": False}
+                                  if kind == "clock" else {"color": 5} if kind == "bus" else {})}]}
+                  for i, (name, group, group_name, kind, start, length, phase, value) in enumerate([
+                      ("CK", "request", "Request", "clock", 0, 12, 0, ""),
+                      ("ACT", "request", "Request", "signal", 1, 1.5, 0, "1"),
+                      ("CMD", "request", "Request", "bus", 3, 2, 0, "READ"),
+                      ("Read strobe", "return", "Data Return", "clock", 6, 4, 0, ""),
+                      ("DQ 0", "return", "Data Return", "bus", 6, 4, .125, "BURST 0"),
+                      ("DQ 1", "return", "Data Return", "bus", 6, 4, .125, "BURST 1"),
+                      ("Ready", None, "", "signal", 8, 4, 0, "1"),
+                  ])],
+        "emptyGroups": [{"id": "extras", "name": "Reference"}]}}
+    for width, height in [(1440, 900), (1024, 768), (768, 640)]:
+        visual.set_viewport_size({"width": width, "height": height})
+        for fixture in ["blank", "dense"]:
+            visual.goto(path)
+            if fixture == "dense":
+                visual.locator("#file").set_input_files({"name": "Layout.json", "mimeType": "application/json", "buffer": json.dumps(dense).encode()})
+                expect(visual.locator("#status")).to_have_text("편집용 프로젝트를 열었습니다.")
+            else:
+                expect(visual.locator("#group-shelf")).to_be_hidden()
+            dims = visual.evaluate("""() => {
+                const b = s => document.querySelector(s).getBoundingClientRect();
+                const near = (x, y) => Math.abs(x - y) <= 1;
+                const row = b('[data-row-track="0"]'), ruler = b('.ruler'), tool = b('[data-tool="clock"]');
+                const workspace = b('.workspace'), preview = b('.preview'), header = b('#timeline-bar'), rail = b('.rail');
+                const lastTool = b('[data-tool="arrow"]'), tools = b('#rail');
+                return { width: document.documentElement.scrollWidth, firstY: row.y, top: row.y-ruler.bottom,
+                    horizontal: near(workspace.x,preview.x) && near(workspace.right,preview.right),
+                    vertical: near(preview.y-workspace.bottom,8) && near(workspace.y-b('.commands').bottom,8),
+                    rail: near(header.bottom,rail.y) && near(b('.rail-label').bottom,ruler.bottom),
+                    tool: Math.abs(tool.y-row.y) <= 8,
+                    gutter: near(row.left,b('#notes').left), accessible: b('#group-tool').bottom <= workspace.bottom && lastTool.bottom <= tools.bottom,
+                    railGeometry: [lastTool.bottom, tools.bottom, b('#group-tool').bottom, workspace.bottom], compact: row.left < (innerWidth <= 820 ? 256 : 320),
+                    previewInset: near(b('#WaveDrom_Display_0').x-preview.x,13) };
+            }""")
+            assert dims["width"] == width and dims["top"] == 8 and dims["firstY"] < 170, dims
+            assert all(dims[key] for key in ("horizontal", "vertical", "rail", "tool", "gutter", "accessible", "compact", "previewInset")), dims
+            if visual_dir:
+                visual.screenshot(path=out / f"{fixture}-{width}x{height}.png")
+            if fixture == "dense":
+                expect(visual.locator('[data-group-empty]')).to_be_visible()
+                expect(visual.locator('[data-group-card]')).to_have_count(2)
+                card_x = visual.locator('[data-group-card]').first.bounding_box()["x"]
+                visual.locator('#scroller').evaluate("(e) => e.scrollLeft=320")
+                assert abs(visual.locator('[data-group-card]').first.bounding_box()["x"] - card_x) <= 1
+                visual.locator('#scroller').evaluate("(e) => e.scrollLeft=0")
+                visual.locator('[data-tool="clock"]').click()
+                p1 = visual.locator("#popover").bounding_box()
+                visual.locator('[data-tool="signal"]').click()
+                p2 = visual.locator("#popover").bounding_box()
+                assert p1["x"] == p2["x"] and p1["y"] == p2["y"], (p1,p2)
+        print(f"PASS blank+dense {width}×{height}, first row y={dims['firstY']:.0f}, top band={dims['top']:.0f}px, aligned seams/tool rail")
     assert not errors, errors

@@ -68,10 +68,21 @@ const run=async()=>{
  check([...all('#notes [data-item]')].some(el=>el.dataset.kind==='text'),'Placed text not in editing overlay.');
 
  q('#group-tool').click();
- for(const [key,value] of [['first',0],['last',1]]){const field=q('[data-group-'+key+']');field.value=value;field.dispatchEvent(new Event('change',{bubbles:true}));}
  q('[data-group-name]').value='Read\npaths';q('[data-group-action="create"]').click();
  state=await save();
- check(state.lanes[0].group.name==='Read\npaths'&&state.lanes[1].group.name===state.lanes[0].group.name,'Group name or range was not saved.');
+ check(state.emptyGroups?.length===1&&!state.lanes.some(l=>l.group),'Group must exist before assigning rows.');
+ const drag=(i,target)=>{
+  const grip=q('[data-reorder="'+i+'"]');
+  const x=el=>{const r=el.getBoundingClientRect();return r.left+r.width/2};
+  pointer(grip,x(grip),y(grip),'pointerdown');
+  pointer(window,x(target),y(target),'pointermove');
+  pointer(window,x(target),y(target),'pointerup');
+ };
+ q('#board').setPointerCapture=()=>{};
+ drag(0,q('[data-group-empty]'));
+ drag(1,q('[data-group-card]'));
+ state=await save();
+ check(state.lanes[0].group.name==='Read\npaths'&&state.lanes[1].group.name===state.lanes[0].group.name&&!state.emptyGroups,'Drag did not assign groups.');
  check(all('[data-group-card]').length===1,'Two lanes should share one card.');
  check(!q('[data-group-card]').closest('.lane'),'Group card must not be part of the first lane.');
  q('[data-group-card]').click();q('[data-group-action="ungroup"]').click();
@@ -90,5 +101,5 @@ try{
  const result=spawnSync(process.env.CHROMIUM||'chromium',['--headless','--no-sandbox','--disable-gpu','--disable-dev-shm-usage','--user-data-dir='+join(tmp,'profile'),'--window-size=1440,1000','--virtual-time-budget=2000','--dump-dom',file],{encoding:'utf8',maxBuffer:16e6,timeout:20_000});
  if(result.error)throw result.error;
  assert.equal(result.stdout.match(/data-result="([^"]*)"/)?.[1],'PASS',result.stderr);
- console.log('Chromium editor: arrow above/left/below, independent pt spacing, gap text, multiline grouping, undo.');
+ console.log('Chromium editor: arrow above/left/below, independent pt spacing, gap text, empty group + drag grouping, undo.');
 }finally{rmSync(tmp,{recursive:true,force:true});}
