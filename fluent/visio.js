@@ -4,6 +4,8 @@ globalThis.ScratchVisio=(()=>{
  const REL='http://schemas.openxmlformats.org/package/2006/relationships';
  const VR='http://schemas.microsoft.com/visio/2010/relationships/';
  const VRID='http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+ const documentAttrs=' xmlns="'+NS+'" xmlns:r="'+VRID+'" xml:space="preserve"';
+ const baseStyle=' LineStyle="0" FillStyle="0" TextStyle="0"';
  const xml=s=>String(s).replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]/g,'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c]));
  const f=n=>Number(n.toFixed(6));
  const cell=(n,v,u='')=>'<Cell N="'+n+'" V="'+xml(v)+'"'+(u?' U="'+u+'"':'')+'/>';
@@ -156,9 +158,9 @@ globalThis.ScratchVisio=(()=>{
    let next=0;
    const transform=([x,y,r,b],l,h)=>cell('PinX',V((x+r)/2-l))+cell('PinY',V(h-(y+b)/2))+cell('Width',V(r-x))+cell('Height',V(b-y))+
      cell('LocPinX',V((r-x)/2))+cell('LocPinY',V((b-y)/2))+cell('Angle',0);
-   const shape=(type,name,body)=>'<Shape ID="'+(++next)+'" NameU="'+xml(name)+'" Type="'+type+'">'+body()+'</Shape>';
+   const shape=(type,name,body)=>'<Shape ID="'+(++next)+'" NameU="'+xml(name)+'" Type="'+type+'"'+baseStyle+'>'+body()+'</Shape>';
    function leaf(o,l,h){
-     return shape('Shape',o.text!=null?'Label':'Path',()=>{
+     return shape('Shape',(o.text!=null?'Label.':'Path.')+(next+1),()=>{
        const [x,y,r,b]=o.box;
        let s=transform(o.box,l,h);
        if(o.text!=null){
@@ -186,7 +188,7 @@ globalThis.ScratchVisio=(()=>{
        (model?'<Section N="Property">'+prop('BlockId',model.id)+prop('BlockType',model.kind)+'</Section>':'')+
        '<Shapes>'+items.map(o=>leaf(o,box[0],box[3])).join('')+'</Shapes>');
    }
-   return '<PageContents xmlns="'+NS+'"><Shapes>'+content+'</Shapes></PageContents>';
+   return '<PageContents'+documentAttrs+'><Shapes>'+content+'</Shapes></PageContents>';
  }
  // VSDX uses ordinary OPC parts. Store mode keeps this exporter dependency-free.
  function zip(parts){
@@ -212,18 +214,35 @@ globalThis.ScratchVisio=(()=>{
    for(const c of chunks){result.set(c,i);i+=c.length;}
    return result;
  }
- const relationships=(suffix,target)=>'<Relationships xmlns="'+REL+'"><Relationship Id="rId1" Type="'+VR+suffix+'" Target="'+target+'"/></Relationships>';
+ const rel=(i,type,target)=>'<Relationship Id="rId'+i+'" Type="'+type+'" Target="'+target+'"/>';
+ const relationships=(...links)=>'<Relationships xmlns="'+REL+'">'+links.join('')+'</Relationships>';
  function exportFile(svg,state){
+   const w=V(+svg.getAttribute('width')),h=V(+svg.getAttribute('height')),
+     view=' ViewScale="1" ViewCenterX="'+f(w/2)+'" ViewCenterY="'+f(h/2)+'"';
+   const parts={
+    '/visio/document.xml':'application/vnd.ms-visio.drawing.main+xml',
+    '/visio/pages/pages.xml':'application/vnd.ms-visio.pages+xml',
+    '/visio/pages/page1.xml':'application/vnd.ms-visio.page+xml',
+    '/visio/windows.xml':'application/vnd.ms-visio.windows+xml',
+    '/docProps/core.xml':'application/vnd.openxmlformats-package.core-properties+xml',
+    '/docProps/app.xml':'application/vnd.openxmlformats-officedocument.extended-properties+xml'
+   };
    return zip({
-    '[Content_Types].xml':'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'+
-     ['document','pages/pages','pages/page1'].map((p,i)=>'<Override PartName="/visio/'+p+'.xml" ContentType="application/vnd.ms-visio.'+['drawing.main','pages','page'][i]+'+xml"/>').join('')+'</Types>',
-    '_rels/.rels':relationships('document','visio/document.xml'),
-    'visio/document.xml':'<VisioDocument xmlns="'+NS+'"><DocumentSettings/><FaceNames/><StyleSheets/><DocumentSheet/></VisioDocument>',
-    'visio/_rels/document.xml.rels':relationships('pages','pages/pages.xml'),
-    'visio/pages/pages.xml':'<Pages xmlns="'+NS+'" xmlns:r="'+VRID+'"><Page ID="0" NameU="Timing Diagram" Name="Timing Diagram"><PageSheet>'+
-      cell('PageWidth',V(+svg.getAttribute('width')))+cell('PageHeight',V(+svg.getAttribute('height')))+cell('DrawingScale',1)+cell('PageScale',1)+
+    '[Content_Types].xml':'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>'+
+     Object.entries(parts).map(([path,type])=>'<Override PartName="'+path+'" ContentType="'+type+'"/>').join('')+'</Types>',
+    '_rels/.rels':relationships(rel(1,VR+'document','visio/document.xml'),rel(2,REL+'/metadata/core-properties','docProps/core.xml'),rel(3,VRID+'/extended-properties','docProps/app.xml')),
+    'docProps/core.xml':'<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>'+xml(state.name||'ScratchDrom')+'</dc:title></cp:coreProperties>',
+    'docProps/app.xml':'<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties"><Application>ScratchDrom</Application></Properties>',
+    'visio/document.xml':'<VisioDocument'+documentAttrs+'><DocumentSettings TopPage="0" DefaultTextStyle="0" DefaultLineStyle="0" DefaultFillStyle="0" DefaultGuideStyle="0"/>'+
+      '<FaceNames><FaceName NameU="Arial"/></FaceNames><StyleSheets><StyleSheet ID="0" NameU="No Style" Name="No Style">'+
+      cell('EnableLineProps',1)+cell('EnableFillProps',1)+cell('EnableTextProps',1)+
+      '</StyleSheet></StyleSheets><DocumentSheet'+baseStyle+'/></VisioDocument>',
+    'visio/_rels/document.xml.rels':relationships(rel(1,VR+'pages','pages/pages.xml'),rel(2,VR+'windows','windows.xml')),
+    'visio/windows.xml':'<Windows'+documentAttrs+' ClientWidth="1024" ClientHeight="768"><Window ID="0" WindowType="Drawing" WindowState="1073741824" ContainerType="Page" Page="0"'+view+'><ShowRulers>1</ShowRulers><ShowGrid>0</ShowGrid></Window></Windows>',
+    'visio/pages/pages.xml':'<Pages'+documentAttrs+'><Page ID="0" NameU="Timing Diagram" Name="Timing Diagram"'+view+'><PageSheet'+baseStyle+'>'+
+      cell('PageWidth',w)+cell('PageHeight',h)+cell('DrawingScale',1)+cell('PageScale',1)+
       '</PageSheet><Rel r:id="rId1"/></Page></Pages>',
-    'visio/pages/_rels/pages.xml.rels':relationships('page','page1.xml'),
+    'visio/pages/_rels/pages.xml.rels':relationships(rel(1,VR+'page','page1.xml')),
     'visio/pages/page1.xml':page(svg,state)
    });
  }

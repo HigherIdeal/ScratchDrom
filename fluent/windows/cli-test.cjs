@@ -41,6 +41,10 @@ async function test(call){
   assert.equal(visio.format,'vsdx');assert.equal(visio.bytes,bytes.length);
   assert.equal(bytes.readUInt32LE(),0x04034b50);
   const drawing=bytes.toString('utf8');
+  assert.match(drawing,/<FaceNames><FaceName NameU="Arial"\/><\/FaceNames>/);
+  assert.match(drawing,/<StyleSheet ID="0" NameU="No Style"/);
+  assert.match(drawing,/Type="http:\/\/schemas.microsoft.com\/visio\/2010\/relationships\/windows" Target="windows.xml"/);
+  assert.match(drawing,/<Window ID="0" WindowType="Drawing"[^>]*Page="0"/);
   const firstBus=drawing.indexOf('NameU="bus data" Type="Group"'),secondBus=drawing.indexOf('NameU="bus data2" Type="Group"');
   assert(firstBus>=0&&secondBus>firstBus,'Adjacent bus blocks are independent Visio groups.');
   const first=drawing.slice(firstBus,secondBus);
