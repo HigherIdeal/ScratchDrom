@@ -1,0 +1,129 @@
+{
+  "protocol": 1,
+  "name": "Illustrative differential capture and bus turnaround",
+  "end": 5,
+  "marks": {
+    "CAP": 3
+  },
+  "ops": [
+    {
+      "op": "row.put",
+      "id": "ck",
+      "name": "CK",
+      "differentialNames": [
+        "CK_t",
+        "CK_c"
+      ],
+      "gapAfterPt": 32
+    },
+    {
+      "op": "row.put",
+      "id": "dq",
+      "name": "DQ"
+    },
+    {
+      "op": "block.put",
+      "id": "ck-pair",
+      "row": "ck",
+      "kind": "clock",
+      "start": 0,
+      "end": "END",
+      "differential": true
+    },
+    {
+      "op": "block.put",
+      "id": "unknown",
+      "row": "dq",
+      "kind": "special",
+      "start": 0,
+      "end": 1,
+      "value": "x"
+    },
+    {
+      "op": "block.put",
+      "id": "z-before",
+      "row": "dq",
+      "kind": "special",
+      "start": 1,
+      "end": "CAP-1/4T",
+      "value": "z"
+    },
+    {
+      "op": "block.put",
+      "id": "word0",
+      "row": "dq",
+      "kind": "bus",
+      "start": "CAP-1/4T",
+      "end": "CAP+1/4T",
+      "value": "D0"
+    },
+    {
+      "op": "block.put",
+      "id": "word1",
+      "row": "dq",
+      "kind": "bus",
+      "start": "CAP+1/4T",
+      "end": 4,
+      "value": "D1",
+      "color": 6
+    },
+    {
+      "op": "block.put",
+      "id": "z-after",
+      "row": "dq",
+      "kind": "special",
+      "start": 4,
+      "end": "END",
+      "value": "z"
+    },
+    {
+      "op": "arrow.put",
+      "id": "setup",
+      "style": "measure",
+      "heads": "both",
+      "label": "Setup 1/4T",
+      "a": {
+        "row": "dq",
+        "time": "CAP-1/4T",
+        "offset": -0.95
+      },
+      "b": {
+        "row": "dq",
+        "time": "CAP",
+        "offset": -0.95
+      }
+    },
+    {
+      "op": "arrow.put",
+      "id": "hold",
+      "style": "measure",
+      "heads": "both",
+      "label": "Hold 1/4T",
+      "a": {
+        "row": "dq",
+        "time": "CAP",
+        "offset": 1.02
+      },
+      "b": {
+        "row": "dq",
+        "time": "CAP+1/4T",
+        "offset": 1.02
+      }
+    },
+    {
+      "op": "arrow.put",
+      "id": "update",
+      "style": "elbow",
+      "lineStyle": "dashed",
+      "a": {
+        "row": "dq",
+        "time": 4.75,
+        "offset": -0.65
+      },
+      "b": {
+        "block": "word1",
+        "anchor": "top"
+      }
+    }
+  ]
+}
