@@ -28,6 +28,8 @@ async function test(call){
     {op:'arrow.put',id:'ar',a:{block:'x',anchor:'right'},b:{row:'fast',time:'READ+1/8T'},ink:'#107c41',label:'ΔT'},
     {op:'block.put',id:'data',end:3,fill:'#d8f3dc'},
     {op:'block.put',id:'data2',row:'dq',kind:'bus',start:3,end:4,value:'D1'},
+    {op:'row.put',id:'holes',name:'Unplaced intervals'},
+    {op:'block.put',id:'middle',row:'holes',kind:'bus',start:1,end:3,value:'MID'},
     {op:'row.put',id:'dq',index:1}
   ]});
   await run(0,'apply','--project',result.path,'--request',at('style.json'),'--out',at('styled.json'));
@@ -60,6 +62,9 @@ async function test(call){
   }
   assert.match(drawing.slice(secondBus),/<Text>.*D1<\/Text>/);
   assert.match(drawing,/NameU="clock clk8" Type="Group"/);
+  assert.match(drawing,/NameU="Unknown holes at 0T" Type="Group"/);
+  assert.match(drawing,/NameU="Unknown holes at 3T" Type="Group"/);
+  assert.doesNotMatch(drawing,/NameU="Unplaced regions"/);
   const png=await run(0,'export','--project',at('styled.json'),'--out',at('demo.png'));
   assert.equal(readFileSync(png.path).subarray(0,8).toString('hex'),'89504e470d0a1a0a');
   assert.equal(png.bytes,readFileSync(png.path).length);

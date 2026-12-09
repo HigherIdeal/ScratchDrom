@@ -208,7 +208,7 @@
       if(marker){marker.setAttribute('transform','translate('+(s.start*T)+' 0)');drawing.append(marker);}
     }
   }
-  function customLane(svg,drawing,lane,count,tag=false){
+  function customLane(svg,drawing,lane,count,tag=false,origin=0){
     const doc=svg.ownerDocument, spans=events(lane,count);
     const refs=new Set(Array.from(svg.querySelectorAll('defs [id]'),el=>el.id));
     // Repaint just the native fill paths, never the stroke or the cap geometry.
@@ -242,7 +242,9 @@
       // Keep the original fill and hatch geometry at 20px, clipping only the last tile.
       for(let offset=0;offset<w-EPS;offset+=BRICK)clip(p,id,x+offset,Math.min(BRICK,w-offset));
     }
-    const paint=b=>tag?drawing.appendChild(el(doc,"g",{"data-item":b?.id??""})):drawing;
+    // Unplaced intervals are distinct shapes, even on the same signal row.
+    const paint=(b,start)=>tag?drawing.appendChild(el(doc,'g',b?{'data-item':b.id}:
+      {'data-visio-unknown':lane.id+' at '+Number(((origin||0)+start).toFixed(6))+'T'})):drawing;
     let previous=null;
     const styled=new Map();
     for(const [i,s] of spans.entries()){
@@ -251,7 +253,7 @@
         styled.get(s.b).pieces.push(s);previous=s;continue;
       }
       const x=s.start*T,w=(s.stop-s.start)*T, prior=previous?.value;
-      const group=paint(s.b);
+      const group=paint(s.b,s.start);
       // The preview SVG skin draws a complete X at the next tile. Visio instead
       // gives each placed bus its own closed silhouette on its own timestamps.
       if(tag&&s.b?.kind==='bus'){
@@ -417,7 +419,7 @@
       }
       const annotationOnly=lane.blocks.length&&lane.blocks.every(outer);
       if(annotationOnly||!flags[i])drawing.replaceChildren();
-      if(!flags[i]&&!annotationOnly)customLane(svg,drawing,lane,count,visio);
+      if(!flags[i]&&!annotationOnly)customLane(svg,drawing,lane,count,visio,state.origin);
       else if(!annotationOnly&&lane.blocks.some(b=>b.kind==='bus')){
         drawing.querySelectorAll('text').forEach(t=>t.remove());
         drawBusLabels(drawing,events(lane,count));

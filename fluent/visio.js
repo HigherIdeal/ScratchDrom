@@ -81,7 +81,7 @@ globalThis.ScratchVisio=(()=>{
  const intersectBoxes=(a,b)=>!a?b:[Math.max(a[0],b[0]),Math.max(a[1],b[1]),Math.min(a[2],b[2]),Math.min(a[3],b[3])];
  function extract(svg,state){
    const doc=svg.ownerDocument,view=doc.defaultView, root=svg.getScreenCTM().inverse();
-   const grid=Symbol('Time grid'),unplaced=Symbol('Unplaced regions');
+   const grid=Symbol('Time grid');
    const out=new Map(),defs=new Map([...svg.querySelectorAll('defs [id]')].map(n=>[n.id,n]));
    const models=new Map(state.lanes.flatMap(l=>l.blocks).map(b=>[b.id,b]));
    const put=(key,value)=>{
@@ -96,7 +96,9 @@ globalThis.ScratchVisio=(()=>{
    };
    function visit(n,key=null,clip=null){
      const id=n.getAttribute('data-item');
-     if(id!=null)key=id||unplaced;
+     if(id!=null)key=id;
+     const unknown=n.getAttribute('data-visio-unknown');
+     if(unknown!=null)key=Symbol('Unknown '+unknown);
      const m=()=>matrix(n);
      const num=k=>+n.getAttribute(k);
      const tag=n.localName;
@@ -215,10 +217,11 @@ globalThis.ScratchVisio=(()=>{
    for(const [key,items] of entries){
      if(typeof key==='symbol'&&items.length===1){content+=leaf(items[0],0,height);continue;}
      const model=models.get(key),name=key.description||((model?.kind||'Arrow')+' '+key);
+     const isImplicit=typeof key==='symbol'&&key.description.startsWith('Unknown ');
      const box=bbox(items.flatMap(o=>[[o.box[0],o.box[1]],[o.box[2],o.box[3]]]));
      content+=shape('Group',name,()=>transform(box,0,height)+cell('SelectMode',1)+
        (model?'<Section N="Property">'+prop('BlockId',model.id)+prop('BlockType',model.kind)+'</Section>':'')+
-       '<Shapes>'+(model?blockShapes(items,model):items).map(o=>leaf(o,box[0],box[3])).join('')+'</Shapes>');
+       '<Shapes>'+(model||isImplicit?blockShapes(items,model??{kind:'special'}):items).map(o=>leaf(o,box[0],box[3])).join('')+'</Shapes>');
    }
    return '<PageContents'+documentAttrs+'><Shapes>'+content+'</Shapes></PageContents>';
  }
