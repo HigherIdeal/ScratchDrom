@@ -1,6 +1,6 @@
 # ScratchDrom
 
-![ScratchDrom 티저: DDR 타이밍 편집기](docs/assets/scratchdrom-v2-teaser.webp)
+![ScratchDrom 티저: Visio 블록 편집을 지원하는 타이밍 편집기](docs/assets/scratchdrom-v3-teaser.webp)
 
 타임라인에 블록을 끌어 놓아 WaveDrom 스타일 타이밍 다이어그램을 만드는 오프라인 편집기입니다.
 
@@ -19,7 +19,11 @@
 
 - **저장 / 열기**: 다시 편집할 수 있는 ScratchDrom 프로젝트 `.json`입니다.
 - **미리보기**: 아래쪽에 표시됩니다. **새 창에서 보기**로 분리하고, `Ctrl`+휠로 확대·축소하거나 드래그로 이동할 수 있습니다.
-- **내보내기**: PNG, SVG 또는 WaveJSON입니다. 미리보기에서 우클릭하면 PNG를 클립보드에 복사할 수 있습니다.
+- **내보내기**: PNG, SVG, 편집 가능한 Visio (.vsdx), WaveJSON을 지원합니다. 미리보기에서 우클릭하면 PNG를 클립보드에 복사할 수 있습니다.
+
+### Visio에서 편집
+
+**내보내기 → 편집 가능한 Visio (.vsdx)**로 저장한 뒤 Visio에서 열거나, 필요한 블록을 기존 도면으로 복사하세요. ScratchDrom 블록 하나가 Visio 그룹 하나이며, 그룹 안에서 파형선·채움·텍스트를 따로 편집할 수 있습니다. 차동 클럭의 두 선은 같은 블록 그룹에 들어갑니다. 시간 눈금·신호 이름·화살표는 블록과 따로 선택할 수 있습니다. 파형을 다시 계산하는 분주비·위상 편집은 ScratchDrom 프로젝트에서 하세요.
 
 ## CLI / AI 에이전트
 
@@ -32,12 +36,13 @@
 .\scratchdrom-cli.cmd inspect --project demo.json
 .\scratchdrom-cli.cmd export --project demo.json --out demo.png
 .\scratchdrom-cli.cmd export --project demo.json --out demo.svg
+.\scratchdrom-cli.cmd export --project demo.json --out demo.vsdx
 ```
 
 에이전트 호스트는 `ScratchDrom.exe`를 `["--cli", "export", "--project", "demo.json", "--out", "demo.png"]`처럼 인자 배열과 stdout/stderr 파이프로 실행하세요. 셸 명령 문자열로 조립할 필요는 없습니다. 정상 응답은 UTF-8 JSON 한 줄입니다.
 
 ```json
-{"protocol":1,"version":"2.3.0","ok":true,"path":"C:\\work\\demo.png","format":"png","bytes":12345}
+{"protocol":1,"version":"3.0.0","ok":true,"path":"C:\\work\\demo.png","format":"png","bytes":12345}
 ```
 
 이미지나 Base64는 stdout으로 나오지 않습니다. 호스트는 모델에 경로만 돌려주거나, 필요하면 파일을 읽어서 첨부하세요. `inspect`는 편집용 프로젝트를 반환합니다. `apply`는 기존 프로젝트를 읽어 새 JSON을 쓰거나 프로젝트 없이 새로 만들며, `--dry-run`으로 먼저 확인할 수 있습니다. 모든 행은 공통 시간축을 쓰고, 겹침/범위 초과는 자동 수정하지 않습니다. `apply`는 기존 파일을 덮어쓰지 않고, `export`도 명시적으로 `--replace`를 주었을 때만 덮어씁니다. 실패 시 종료 코드는 1이며 JSON 오류가 반환됩니다. `schema`에서 명령, 옵션, 분주·지연 샘플을 읽을 수 있습니다.

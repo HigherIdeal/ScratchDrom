@@ -71,9 +71,9 @@ globalThis.ScratchNotes = (() => {
         const border=color(b.border,opts.preview?'none':ink);
         if(!opts.preview||fill!=='none'||border!=='none')node(group,'rect',{x:a+1,y:y-11,width:Math.max(1,z-a-2),height:22,rx:4,fill,stroke:border,'stroke-width':1,'pointer-events':opts.preview?'none':'all'});
         const content=String(b.value||'');
-        if(content||!opts.preview){
+        if(content||!opts.preview||opts.visio){
           const size=opts.preview?11:13,estimate=[...(content||'Aa')].reduce((n,c)=>n+(c.codePointAt(0)>127?1:/[WM@]/.test(c)?.9:/[il .]/.test(c)?.34:.61),0);
-          const text=label(group,(a+z)/2,y+4,content||'Aa',ink,{'data-inline':opts.preview?undefined:'value','data-empty':content?undefined:'text'});
+          const text=label(group,(a+z)/2,y+4,content||'Aa',ink,{'data-inline':opts.preview?undefined:'value','data-empty':content?undefined:'text','data-visio-empty':!content&&opts.visio?'':undefined});
           let width;try{width=text.getComputedTextLength?.()}catch{}
           const font=Math.max(.1,Math.min(size,size*Math.max(1,z-a-6)/(width||size*estimate)));
           text.style.fontSize=font+'px';text.setAttribute('y',y+font*.32);

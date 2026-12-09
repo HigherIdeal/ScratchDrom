@@ -1,0 +1,231 @@
+'use strict';
+globalThis.ScratchVisio=(()=>{
+ const NS='http://schemas.microsoft.com/office/visio/2012/main';
+ const REL='http://schemas.openxmlformats.org/package/2006/relationships';
+ const VR='http://schemas.microsoft.com/visio/2010/relationships/';
+ const VRID='http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+ const xml=s=>String(s).replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]/g,'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c]));
+ const f=n=>Number(n.toFixed(6));
+ const cell=(n,v,u='')=>'<Cell N="'+n+'" V="'+xml(v)+'"'+(u?' U="'+u+'"':'')+'/>';
+ const prop=(n,v)=>'<Row N="'+n+'">'+cell('Value',v,'STR')+'</Row>';
+ const bbox=pts=>{
+   let l=Infinity,t=Infinity,r=-Infinity,b=-Infinity;
+   for(const [x,y] of pts){l=Math.min(l,x);r=Math.max(r,x);t=Math.min(t,y);b=Math.max(b,y);}
+   return [l,t,Math.max(l+.1,r),Math.max(t+.1,b)];
+ };
+ const V=px=>f(px/96);
+ function paths(d){
+   // Supported commands are those emitted by ScratchDrom and its bundled default skin.
+   const a=d.match(/[A-Za-z]|[+-]?(?:\d*\.\d+|\d+\.?\d*)(?:e[+-]?\d+)?/gi)||[];
+   let x=0,y=0,m=[0,0],op='',p=[],out=[];
+   for(let i=0;i<a.length;){
+     if(/[a-z]/i.test(a[i])&&!Number.isFinite(Number(a[i])))op=a[i++];
+     const rel=op===op.toLowerCase(),cmd=op.toUpperCase(),ox=x,oy=y;
+     const take=delta=>{const n=Number(a[i++]);if(!Number.isFinite(n))throw Error('Invalid SVG geometry');return n+delta;};
+     const point=()=>[take(rel?ox:0),take(rel?oy:0)];
+     if(cmd==='Z'){p.push(m);[x,y]=m;op='';continue;}
+     if(cmd==='M'){if(p.length)out.push(p);m=point();p=[m];[x,y]=m;op=rel?'l':'L';continue;}
+     if(cmd==='H')x=take(rel?ox:0);
+     else if(cmd==='V')y=take(rel?oy:0);
+     else if(cmd==='L')[x,y]=point();
+     else if(cmd==='C'||cmd==='Q'){
+       const [a,b]=point(),second=cmd==='C'?point():null;
+       [x,y]=point();
+       // ponytail: subpixel-small bezier tessellation; keep corners and endpoints exact.
+       for(let j=1;j<16;j++){
+         const t=j/16,u=1-t;
+         p.push(second?[u**3*ox+3*u*u*t*a+3*u*t*t*second[0]+t**3*x,u**3*oy+3*u*u*t*b+3*u*t*t*second[1]+t**3*y]:
+           [u*u*ox+2*u*t*a+t*t*x,u*u*oy+2*u*t*b+t*t*y]);
+       }
+     }else throw Error('Unsupported SVG command: '+op);
+     p.push([x,y]);
+   }
+   if(p.length)out.push(p);
+   return out;
+ }
+ function intersection(a,b,axis,x){
+   const q=(x-a[axis])/(b[axis]-a[axis]);
+   const p=a.map((v,i)=>v+q*(b[i]-v));p[axis]=x;return p;
+ }
+ function crop(poly,box,filled){
+   if(!box)return [poly];
+   const bounds=[[0,box[0],1],[0,box[2],-1],[1,box[1],1],[1,box[3],-1]];
+   if(filled){
+     for(const [axis,v,sign] of bounds){
+       const inside=p=>(p[axis]-v)*sign>=0;
+       poly=poly.flatMap((b,i,arr)=>{
+         const a=arr[(i+arr.length-1)%arr.length],ai=inside(a),bi=inside(b);
+         return ai===bi?(bi?[b]:[]):bi?[intersection(a,b,axis,v),b]:[intersection(a,b,axis,v)];
+       });
+     }
+     return poly.length>2?[[...poly,poly[0]]]:[];
+   }
+   const segments=[];
+   for(let i=1;i<poly.length;i++){
+     let a=poly[i-1],b=poly[i],ok=true;
+     for(const [axis,v,s] of bounds){
+       const ai=(a[axis]-v)*s>=0,bi=(b[axis]-v)*s>=0;
+       if(!ai&&!bi){ok=false;break;}
+       if(ai!==bi){const p=intersection(a,b,axis,v);if(ai)b=p;else a=p;}
+     }
+     if(ok){
+       const last=segments.at(-1);
+       if(last&&Math.hypot(last.at(-1)[0]-a[0],last.at(-1)[1]-a[1])<.00001)last.push(b);
+       else segments.push([a,b]);
+     }
+   }
+   return segments;
+ }
+ const intersectBoxes=(a,b)=>!a?b:[Math.max(a[0],b[0]),Math.max(a[1],b[1]),Math.min(a[2],b[2]),Math.min(a[3],b[3])];
+ function extract(svg,state){
+   const doc=svg.ownerDocument,view=doc.defaultView, root=svg.getScreenCTM().inverse();
+   const grid=Symbol('Time grid'),unplaced=Symbol('Unplaced regions');
+   const out=new Map(),defs=new Map([...svg.querySelectorAll('defs [id]')].map(n=>[n.id,n]));
+   const models=new Map(state.lanes.flatMap(l=>l.blocks).map(b=>[b.id,b]));
+   const put=(key,value)=>{
+     if(!out.has(key))out.set(key,[]);
+     out.get(key).push(value);
+   };
+   const xy=(matrix,x,y)=>{const p=new DOMPoint(x,y).matrixTransform(matrix);return [p.x,p.y];};
+   const matrix=n=>root.multiply(n.getScreenCTM());
+   const color=s=>{
+     const m=/^rgb\(\s*(\d+),\s*(\d+),\s*(\d+)\)/.exec(s);
+     return m?'#'+m.slice(1).map(n=>(+n).toString(16).padStart(2,'0')).join(''):null;
+   };
+   function visit(n,key=null,clip=null){
+     const id=n.getAttribute('data-item');
+     if(id!=null)key=id||unplaced;
+     const m=()=>matrix(n);
+     const num=k=>+n.getAttribute(k);
+     const tag=n.localName;
+     if(n.hasAttribute('clip-path')){
+       const rect=svg.querySelector('#scratchdrom-time-frame > rect');
+       if(rect){const t=m();clip=intersectBoxes(clip,bbox([xy(t,+rect.getAttribute('x'),+rect.getAttribute('y')),xy(t,+rect.getAttribute('width'),+rect.getAttribute('y')+ +rect.getAttribute('height'))]));}
+     }
+     if(tag==='svg'&&n!==svg){
+       const vb=n.viewBox.baseVal,t=m();
+       clip=intersectBoxes(clip,bbox([xy(t,vb.x,vb.y),xy(t,vb.x+vb.width,vb.y+vb.height)]));
+     }
+     if(tag==='use'){
+       const ref=defs.get((n.getAttribute('href')||n.getAttribute('xlink:href')||'').slice(1));
+       if(!ref)return;
+       const c=ref.cloneNode(true),g=doc.createElementNS(svg.namespaceURI,'g');
+       c.removeAttribute('id');g.setAttribute('transform',(n.getAttribute('transform')||'')+' translate('+num('x')+' '+num('y')+')');
+       g.append(c);n.replaceWith(g);
+       visit(c,key,clip);return;
+     }
+     if(n.parentElement?.id==='waves_0'&&tag==='rect')return; // the Visio page itself is white
+     if(tag==='text'){
+       if(!n.textContent)return;
+       const b=n.getBBox(),t=m(),s=view.getComputedStyle(n),pad=Math.max(1,b.width*.15);
+       put(key??Symbol('Text'),{text:n.hasAttribute('data-visio-empty')?'':n.textContent,box:bbox([xy(t,b.x-pad,b.y),xy(t,b.x+b.width+pad,b.y+b.height)]),
+         ink:color(s.fill)||'#000000',font:parseFloat(s.fontSize),bold:+s.fontWeight>=600});
+       return;
+     }
+     if(['path','rect','line','polyline','polygon'].includes(tag)){
+       const t=m(),s=view.getComputedStyle(n),p=(x,y)=>xy(t,x,y);
+       const fill=color(s.fill), ink=color(s.stroke);
+       if(!fill&&!ink)return;
+       let pp;
+       if(tag==='path')pp=paths(n.getAttribute('d')||'').map(a=>a.map(([x,y])=>p(x,y)));
+       else if(tag==='line')pp=[[p(num('x1'),num('y1')),p(num('x2'),num('y2'))]];
+       else if(tag==='rect'){
+         const x=num('x'),y=num('y'),w=num('width'),h=num('height');
+         pp=[[p(x,y),p(x+w,y),p(x+w,y+h),p(x,y+h),p(x,y)]];
+       }else{
+         const a=[...n.points].map(q=>p(q.x,q.y));pp=[tag==='polygon'?[...a,a[0]]:a];
+       }
+       const border=models.get(key)?.border;
+       const paint=(area,outline)=>{
+         const points=pp.flatMap(poly=>crop(poly,clip,!!area)).filter(a=>a.length>=2);
+         if(points.length)put(key??grid,{points,fill:area,ink:outline&&(/^#[a-f0-9]{6}$/i.test(border||'')?border:outline),
+           box:bbox(points.flat()),width:parseFloat(s.strokeWidth)||1,dash:s.strokeDasharray==='none'?0:parseFloat(s.strokeDasharray)<=1.1?3:2});
+       };
+       // Clip fills and outlines separately: don't invent strokes on a tile's cut edge.
+       if(fill)paint(fill,null);
+       if(ink)paint(null,ink);
+       return;
+     }
+     if(['svg','g'].includes(tag))for(const c of [...n.children])visit(c,key,clip);
+   }
+   visit(svg);
+   return {out,models};
+ }
+ function page(svg,state){
+   const {out,models}=extract(svg,state),height=+svg.getAttribute('height');
+   let next=0;
+   const transform=([x,y,r,b],l,h)=>cell('PinX',V((x+r)/2-l))+cell('PinY',V(h-(y+b)/2))+cell('Width',V(r-x))+cell('Height',V(b-y))+
+     cell('LocPinX',V((r-x)/2))+cell('LocPinY',V((b-y)/2))+cell('Angle',0);
+   const shape=(type,name,body)=>'<Shape ID="'+(++next)+'" NameU="'+xml(name)+'" Type="'+type+'">'+body()+'</Shape>';
+   function leaf(o,l,h){
+     return shape('Shape',o.text!=null?'Label':'Path',()=>{
+       const [x,y,r,b]=o.box;
+       let s=transform(o.box,l,h);
+       if(o.text!=null){
+         s+=cell('LinePattern',0)+cell('FillPattern',0)+['LeftMargin','RightMargin','TopMargin','BottomMargin'].map(k=>cell(k,0)).join('')+
+          cell('VerticalAlign',1)+cell('TxtWidth',V(r-x))+cell('TxtHeight',V(b-y))+'<Section N="Character"><Row IX="0">'+cell('Size',V(o.font),'PT')+cell('Color',o.ink)+cell('Style',o.bold?1:0)+'</Row></Section>'+
+          '<Section N="Paragraph"><Row IX="0">'+cell('HorzAlign',1)+'</Row></Section><Text><cp IX="0"/><pp IX="0"/>'+xml(o.text)+'</Text>';
+       }else{
+         s+=cell('LinePattern',o.ink?(o.dash||1):0)+cell('LineColor',o.ink||'#000000')+cell('LineWeight',V(o.width),'PT')+
+           cell('FillPattern',o.fill?1:0)+cell('FillForegnd',o.fill||'#ffffff')+
+           '<Section N="Geometry" IX="0">'+cell('NoFill',o.fill?0:1)+cell('NoLine',o.ink?0:1);
+         let k=0;
+         for(const line of o.points)for(const [i,[px,py]] of line.entries())s+='<Row IX="'+(++k)+'" T="'+(i?'LineTo':'MoveTo')+'">'+cell('X',V(px-x))+cell('Y',V(b-py))+'</Row>';
+         s+='</Section>';
+       }
+       return s;
+     });
+   }
+   let content='';
+   const entries=[...out];
+   for(const [key,items] of entries){
+     if(typeof key==='symbol'&&items.length===1){content+=leaf(items[0],0,height);continue;}
+     const model=models.get(key),name=key.description||((model?.kind||'Arrow')+' '+key);
+     const box=bbox(items.flatMap(o=>[[o.box[0],o.box[1]],[o.box[2],o.box[3]]]));
+     content+=shape('Group',name,()=>transform(box,0,height)+cell('SelectMode',1)+
+       (model?'<Section N="Property">'+prop('BlockId',model.id)+prop('BlockType',model.kind)+'</Section>':'')+
+       '<Shapes>'+items.map(o=>leaf(o,box[0],box[3])).join('')+'</Shapes>');
+   }
+   return '<PageContents xmlns="'+NS+'"><Shapes>'+content+'</Shapes></PageContents>';
+ }
+ // VSDX uses ordinary OPC parts. Store mode keeps this exporter dependency-free.
+ function zip(parts){
+   const encoder=new TextEncoder(),table=Uint32Array.from({length:256},(_,i)=>{
+     for(let j=0;j<8;j++)i=(i>>>1)^((i&1)?0xedb88320:0);return i;
+   });
+   const chunks=[],central=[];
+   let offset=0,cs=0;const push=(list,n,write)=>{const a=new Uint8Array(n);write(new DataView(a.buffer));list.push(a);};
+   for(const [key,value] of Object.entries(parts)){
+     const name=encoder.encode(key),data=encoder.encode('<?xml version="1.0" encoding="UTF-8"?>'+value);
+     let crc=0xffffffff;
+     for(const b of data)crc=(crc>>>8)^table[(crc^b)&255];
+     crc^=0xffffffff;
+     push(chunks,30,v=>{v.setUint32(0,0x04034b50,true);v.setUint16(4,20,true);v.setUint16(12,33,true);v.setUint32(14,crc,true);v.setUint32(18,data.length,true);v.setUint32(22,data.length,true);v.setUint16(26,name.length,true);});
+     chunks.push(name,data);
+     push(central,46,v=>{v.setUint32(0,0x02014b50,true);v.setUint16(4,20,true);v.setUint16(6,20,true);v.setUint16(14,33,true);v.setUint32(16,crc,true);v.setUint32(20,data.length,true);v.setUint32(24,data.length,true);v.setUint16(28,name.length,true);v.setUint32(42,offset,true);});
+     central.push(name);offset+=30+name.length+data.length;cs+=46+name.length;
+   }
+   const count=central.length/2;
+   chunks.push(...central);
+   push(chunks,22,v=>{v.setUint32(0,0x06054b50,true);v.setUint16(8,count,true);v.setUint16(10,count,true);v.setUint32(12,cs,true);v.setUint32(16,offset,true);});
+   const result=new Uint8Array(offset+cs+22);let i=0;
+   for(const c of chunks){result.set(c,i);i+=c.length;}
+   return result;
+ }
+ const relationships=(suffix,target)=>'<Relationships xmlns="'+REL+'"><Relationship Id="rId1" Type="'+VR+suffix+'" Target="'+target+'"/></Relationships>';
+ function exportFile(svg,state){
+   return zip({
+    '[Content_Types].xml':'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'+
+     ['document','pages/pages','pages/page1'].map((p,i)=>'<Override PartName="/visio/'+p+'.xml" ContentType="application/vnd.ms-visio.'+['drawing.main','pages','page'][i]+'+xml"/>').join('')+'</Types>',
+    '_rels/.rels':relationships('document','visio/document.xml'),
+    'visio/document.xml':'<VisioDocument xmlns="'+NS+'"><DocumentSettings/><FaceNames/><StyleSheets/><DocumentSheet/></VisioDocument>',
+    'visio/_rels/document.xml.rels':relationships('pages','pages/pages.xml'),
+    'visio/pages/pages.xml':'<Pages xmlns="'+NS+'" xmlns:r="'+VRID+'"><Page ID="0" NameU="Timing Diagram" Name="Timing Diagram"><PageSheet>'+
+      cell('PageWidth',V(+svg.getAttribute('width')))+cell('PageHeight',V(+svg.getAttribute('height')))+cell('DrawingScale',1)+cell('PageScale',1)+
+      '</PageSheet><Rel r:id="rId1"/></Page></Pages>',
+    'visio/pages/_rels/pages.xml.rels':relationships('page','page1.xml'),
+    'visio/pages/page1.xml':page(svg,state)
+   });
+ }
+ return {export:exportFile};
+})();

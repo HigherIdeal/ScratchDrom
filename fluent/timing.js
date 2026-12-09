@@ -148,7 +148,7 @@
   const stepAcross=(a,b)=>a&&b&&(a.value==='z'||b.value==='z')&&(instantZ(a.b)||instantZ(b.b));
   // A gap draws a break over the held level; it is not a new waveform level.
   const holdGap=(span,prior)=>({...span,value:prior?.value||'x'});
-  function drawBusLabels(drawing,spans){
+  function drawBusLabels(drawing,spans,tag=false){
     const doc=drawing.ownerDocument;
     const fontPx=44/3,byBus=new Map();
     let held=null;
@@ -169,6 +169,7 @@
       if(inner<=0)continue;
       const x=left+pad,frame=el(doc,'svg',{x,y:0,width:inner,height:20,viewBox:`${x} 0 ${inner} 20`,overflow:'hidden','data-bus-label':''});
       const text=el(doc,'text',{x:center,y:10,'text-anchor':'middle','dominant-baseline':'central',style:'text-anchor:middle;dominant-baseline:central'},b.value);
+      if(tag)frame.setAttribute("data-item",b.id);
       frame.append(text);drawing.append(frame);
       const est=[...b.value].reduce((n,c)=>n+(/[MW@]/.test(c)?.92:/[A-Z]/.test(c)?.69:/[0-9]/.test(c)?.58:/[iIl/ .]/.test(c)?.35:c.codePointAt(0)>127?1:.56),0);
       let size=fontPx;
@@ -206,7 +207,7 @@
       if(marker){marker.setAttribute('transform','translate('+(s.start*T)+' 0)');drawing.append(marker);}
     }
   }
-  function customLane(svg,drawing,lane,count){
+  function customLane(svg,drawing,lane,count,tag=false){
     const doc=svg.ownerDocument, spans=events(lane,count);
     const refs=new Set(Array.from(svg.querySelectorAll('defs [id]'),el=>el.id));
     // Repaint just the native fill paths, never the stroke or the cap geometry.
@@ -240,6 +241,7 @@
       // Keep the original fill and hatch geometry at 20px, clipping only the last tile.
       for(let offset=0;offset<w-EPS;offset+=BRICK)clip(p,id,x+offset,Math.min(BRICK,w-offset));
     }
+    const paint=b=>tag?drawing.appendChild(el(doc,"g",{"data-item":b?.id??""})):drawing;
     let previous=null;
     const styled=new Map();
     for(const [i,s] of spans.entries()){
@@ -248,6 +250,7 @@
         styled.get(s.b).pieces.push(s);previous=s;continue;
       }
       const x=s.start*T,w=(s.stop-s.start)*T, prior=previous?.value;
+      const group=paint(s.b);
       let offset=0;
       const xAfter=s.value==='x'&&previous?.clock&&previous.b.differential;
       const next=spans[i+1];
@@ -255,22 +258,22 @@
       // Put the 6px X caps inside the unknown interval so CK_t/CK_c retain
       // their original edge times. Share the width if X is between two pairs.
       const xCap=Math.min(6,w/(xAfter&&xBefore?2:1));
-      const cross=(left,side)=>drawing.append(el(doc,'path',{
+      const cross=(left,side)=>group.append(el(doc,'path',{
         d:`M${left} 0L${left+xCap} ${BRICK}M${left} ${BRICK}L${left+xCap} 0`,
         class:'s1','data-diff-x-boundary':side
       }));
       if(s.value==='|'){
-        level(drawing,prior||'x',x,w,previous?.b);
-        drawing.append(use(doc,'gap',{x:x+w/2}));
+        level(group,prior||'x',x,w,previous?.b);
+        group.append(use(doc,'gap',{x:x+w/2}));
         previous=holdGap(s,previous);continue;
       }
       if(s.clock&&(prior!==s.value||s.edge)){
         const yy=s.value==='1'?0:BRICK;
-        drawing.append(el(doc,'path',{d:`M${x} ${BRICK-yy}V${yy}`,class:'s1',
+        group.append(el(doc,'path',{d:`M${x} ${BRICK-yy}V${yy}`,class:'s1',
           'data-clock-edge':s.start,'data-polarity':s.value==='1'?'rise':'fall'}));
         if(s.edge){
           const marker=svg.querySelector(s.value==='1'?'#Pclk path':'#Nclk path')?.cloneNode();
-          if(marker){marker.setAttribute('transform',`translate(${x} 0)`);drawing.append(marker);}
+          if(marker){marker.setAttribute('transform',`translate(${x} 0)`);group.append(marker);}
         }
       }else if(xAfter){
         cross(x,'after');
@@ -279,26 +282,26 @@
         if(stepAcross(previous,s)){
           const other=s.value==='z'?prior:s.value;
           const lo=other==='0'?10:0,hi=other==='1'?10:20;
-          drawing.append(el(doc,'path',{d:`M${x} ${lo}V${hi}`,class:'s1','data-z-step':''}));
+          group.append(el(doc,'path',{d:`M${x} ${lo}V${hi}`,class:'s1','data-z-step':''}));
         }else{
         const cap=glyph(transition(prior,s.value),previous?.b,s.b);
         if(refs.has(cap)) {
           offset=Math.min(9,w-(xBefore?xCap:0));
-          if(offset>=9||prior==='z'||s.value==='z')clip(drawing,cap,x,offset);
+          if(offset>=9||prior==='z'||s.value==='z')clip(group,cap,x,offset);
           else if(offset>EPS){
             // ponytail: dense neighboring events cannot both retain a 9px cap; compress only this transition.
             const n=el(doc,'svg',{x,y:-2,width:offset,height:24,viewBox:'0 -2 9 24',preserveAspectRatio:'none',overflow:'hidden'});
-            n.append(use(doc,cap));drawing.append(n);
+            n.append(use(doc,cap));group.append(n);
           }
         }
         }
       }
-      level(drawing,s.value,x+offset,w-offset-(xBefore?xCap:0),s.b);
+      level(group,s.value,x+offset,w-offset-(xBefore?xCap:0),s.b);
       if(xBefore)cross(x+w-xCap,'before');
       previous=s;
     }
-    for(const [b,{pieces,fromUnknown}] of styled)drawStyledClock(svg,drawing,b,pieces,fromUnknown);
-    drawBusLabels(drawing,spans);
+    for(const [b,{pieces,fromUnknown}] of styled)drawStyledClock(svg,paint(b),b,pieces,fromUnknown);
+    drawBusLabels(drawing,spans,tag);
   }
   function straightenHighZ(svg){
     // Match the existing transition width; custom lanes clip these glyphs after 9 px.
@@ -353,13 +356,14 @@
     if(bg){bg.setAttribute('width',width);bg.setAttribute('height',height);}
     return {pitch,top};
   }
-  function render(mount,state){
+  function render(mount,state,visio=false){
     const doc=mount.ownerDocument;
     const count=Math.max(1,Math.min(512,Math.ceil(num(state.cycles,12))));
     const lanes=state.lanes?.length?state.lanes:[{id:'blank',name:' ',blocks:[]}];
-    const flags=lanes.map(l=>justStock(l.blocks.filter(b=>!outer(b)))&&!l.blocks.some(customBus));
+    const flags=lanes.map(l=>!visio&&justStock(l.blocks.filter(b=>!outer(b)))&&!l.blocks.some(customBus));
     const target=doc.createElement('div');
-    target.id='ScratchDrom_WaveDrom_0';
+    const prefix=visio?'ScratchDrom_Visio_':'ScratchDrom_WaveDrom_';
+    target.id=prefix+'0';
     mount.replaceChildren(target);
     const pairs=lanes.map(differentialNames);
     const nameWidth=s=>[...s].reduce((a,c)=>a+(c.codePointAt(0)>127||/[WM]/.test(c)?1:/[il .]/.test(c)?.32:.66),0);
@@ -368,7 +372,7 @@
       if(pairs[i])signal.name=pairs[i].reduce((a,b)=>nameWidth(a)>nameWidth(b)?a:b);
       return signal;
     });
-    window.WaveDrom.RenderWaveForm(0,{signal:data,head:{tick:count===1?'0 1':0}},'ScratchDrom_WaveDrom_');
+    window.WaveDrom.RenderWaveForm(0,{signal:data,head:{tick:count===1?'0 1':0}},prefix);
     const svg=target.querySelector('svg');
     if(!svg)throw Error('WaveDrom did not produce SVG');
     straightenHighZ(svg);
@@ -391,7 +395,7 @@
       }
       const annotationOnly=lane.blocks.length&&lane.blocks.every(outer);
       if(annotationOnly||!flags[i])drawing.replaceChildren();
-      if(!flags[i]&&!annotationOnly)customLane(svg,drawing,lane,count);
+      if(!flags[i]&&!annotationOnly)customLane(svg,drawing,lane,count,visio);
       else if(!annotationOnly&&lane.blocks.some(b=>b.kind==='bus')){
         drawing.querySelectorAll('text').forEach(t=>t.remove());
         drawBusLabels(drawing,events(lane,count));
@@ -404,7 +408,7 @@
       const geo={x:t=>num(t,NaN)*T,y:id=>yById.get(String(id))??(Number.isInteger(id)&&id>=0&&id<lanes.length?rowY(id):NaN),rowHeight:layout.pitch};
       const back=globalThis.ScratchNotes.draw(g,state,geo,{preview:true,layer:'back'});
       g.insertBefore(back,g.querySelector('[id^="wavelane_"]')||null);
-      globalThis.ScratchNotes.draw(g,state,geo,{preview:true,layer:'front'});
+      globalThis.ScratchNotes.draw(g,state,geo,{preview:true,visio,layer:'front'});
     }
     if(state.span!=null){
       const span=state.span, origin=state.origin||0, shift=(Math.ceil(origin)-origin)*T;

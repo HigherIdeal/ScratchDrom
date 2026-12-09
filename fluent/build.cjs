@@ -1,8 +1,8 @@
 const fs=require('node:fs'),path=require('node:path');
 const from=name=>fs.readFileSync(path.resolve(__dirname,name),'utf8');
-const version='2.3.1';
+const version=require('./windows/app/package.json').version;
 const upstream=path.dirname(require.resolve('wavedrom/package.json'))+'/';
-const code=[upstream+'skins/default.js',upstream+'wavedrom.min.js','annotations.js','timing.js','editor.js'].map(p=>{
+const code=[upstream+'skins/default.js',upstream+'wavedrom.min.js','annotations.js','timing.js','visio.js','editor.js'].map(p=>{
  const s=from(p);if(/<\/script/i.test(s))throw Error('Unsafe inline script: '+p);
  return '<script>\n'+s+'\n</script>';
 }).join('\n');

@@ -12,7 +12,7 @@ function need(test,message){if(!test) throw Error(message);}
 const commands={
   inspect:'inspect --project diagram.json',
   apply:'apply --request edits.json [--project diagram.json] [--dry-run | --out next.json]',
-  export:'export --project diagram.json --out figure.png|figure.svg|figure.wave.json [--replace]',
+  export:'export --project diagram.json --out figure.png|figure.svg|figure.vsdx|figure.wave.json [--replace]',
   schema:'schema'
 };
 const blockOptions={
@@ -241,9 +241,9 @@ async function run(argv,render){
  if(cmd==='export'){
   const o=parse(args,['--project','--out','--replace'],['--replace']);need(o['--project']&&o['--out'],commands.export);
   const format=o['--out'].toLowerCase().endsWith('.wave.json')?'wavejson':path.extname(o['--out']).toLowerCase().slice(1);
-  need(['png','svg','wavejson'].includes(format),'Output must end in .png, .svg, or .wave.json.');
+  need(['png','svg','vsdx','wavejson'].includes(format),'Output must end in .png, .svg, .vsdx, or .wave.json.');
   const d=await render('export',await json(o['--project']),format);
-  const data=Buffer.from(d,format==='png'?'base64':'utf8');
+  const data=Buffer.from(d,['png','vsdx'].includes(format)?'base64':'utf8');
   return {path:await output(o['--out'],data,o['--replace']),format,bytes:data.length};
  }
  throw Error('Unknown command: '+cmd+'. Use --help.');

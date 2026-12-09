@@ -845,11 +845,20 @@ function waveJSONBlob(){
  const json=ScratchTiming.waveJSON(previewProject);json.scratchdrom={version:1,...st};
  return new Blob([JSON.stringify(json,null,2)],{type:'application/json'});
 }
+function visioBytes(){
+ const mount=document.createElement('div');
+ mount.style.cssText='position:absolute;left:-100000px;top:0;pointer-events:none';
+ mount.setAttribute('aria-hidden','true');
+ document.body.append(mount);
+ try{return ScratchVisio.export(ScratchTiming.render(mount,previewProject,true),previewProject);}
+ finally{mount.remove();}
+}
 async function exportType(t){try{
  if(t==='png')download(await makePNG(),'.png');
  if(t==='svg')download(svgBlob(),'.svg');
+ if(t==='vsdx')download(new Blob([visioBytes()],{type:'application/vnd.ms-visio.drawing'}),'.vsdx');
  if(t==='json')download(waveJSONBlob(),'.wave.json');
- status(({png:'PNG',svg:'SVG',json:'WaveJSON'})[t]+' 내보냄')
+ status(({png:'PNG',svg:'SVG',vsdx:'Visio',json:'WaveJSON'})[t]+' 내보냄')
  }catch(e){status(e.message)}
 }
 async function clipPNG(source=previewSVG){
@@ -945,6 +954,7 @@ if(location.search==='?cli=1'){
   reset(readProject(payload));
   if(!previewSVG)throw Error($('#WaveDrom_Display_0').textContent.trim()||'No renderable diagram.');
   if(output==='svg')return await svgBlob().text();
+  if(output==='vsdx')return visioBytes().toBase64();
   if(output==='wavejson')return await waveJSONBlob().text();
   const png=await makePNG(),bytes=new Uint8Array(await png.arrayBuffer());
   // Base64 is confined to this local renderer bridge, never returned to the agent.

@@ -26,6 +26,8 @@ async function test(call){
     {op:'block.put',id:'clk8',differential:true,dash:'c'},
     {op:'display.set',fontPt:16,gapPt:10},
     {op:'arrow.put',id:'ar',a:{block:'x',anchor:'right'},b:{row:'fast',time:'READ+1/8T'},ink:'#107c41',label:'ΔT'},
+    {op:'block.put',id:'data',end:3,fill:'#d8f3dc'},
+    {op:'block.put',id:'data2',row:'dq',kind:'bus',start:3,end:4,value:'D1'},
     {op:'row.put',id:'dq',index:1}
   ]});
   await run(0,'apply','--project',result.path,'--request',at('style.json'),'--out',at('styled.json'));
@@ -34,6 +36,18 @@ async function test(call){
   assert.match(readFileSync(svg.path,'utf8'),/data-clock-line="t"/);
   assert.match(readFileSync(svg.path,'utf8'),/#107c41/);
   assert.match(readFileSync(svg.path,'utf8'),/font-size:\s*16pt/);
+  const visio=await run(0,'export','--project',at('styled.json'),'--out',at('demo.vsdx'));
+  const bytes=readFileSync(visio.path);
+  assert.equal(visio.format,'vsdx');assert.equal(visio.bytes,bytes.length);
+  assert.equal(bytes.readUInt32LE(),0x04034b50);
+  const drawing=bytes.toString('utf8');
+  const firstBus=drawing.indexOf('NameU="bus data" Type="Group"'),secondBus=drawing.indexOf('NameU="bus data2" Type="Group"');
+  assert(firstBus>=0&&secondBus>firstBus,'Adjacent bus blocks are independent Visio groups.');
+  const first=drawing.slice(firstBus,secondBus);
+  assert.match(first,/<Section N="Geometry"/);assert.match(first,/<Text>.*D0<\/Text>/);
+  assert.match(first,/#d8f3dc/);
+  assert.match(drawing.slice(secondBus),/<Text>.*D1<\/Text>/);
+  assert.match(drawing,/NameU="clock clk8" Type="Group"/);
   const png=await run(0,'export','--project',at('styled.json'),'--out',at('demo.png'));
   assert.equal(readFileSync(png.path).subarray(0,8).toString('hex'),'89504e470d0a1a0a');
   assert.equal(png.bytes,readFileSync(png.path).length);
@@ -56,7 +70,7 @@ if(require.main===module){
    const invalid=spawnSync('cmd.exe',['/d','/c','scratchdrom-cli.cmd','bad-command'],{...options,cwd:path.dirname(exe)});
    assert.equal(invalid.status,1,invalid.stderr);assert.equal(JSON.parse(invalid.stdout).ok,false);
   }
-  console.log('Packaged CLI: help, schema, apply/inspect, PNG/SVG, failure, no partial writes passed.');
+  console.log('Packaged CLI: help, schema, apply/inspect, PNG/SVG/Visio, failure, no partial writes passed.');
  }).catch(e=>{console.error(e);process.exitCode=1;});
 }
 module.exports=test;
