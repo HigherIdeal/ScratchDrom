@@ -36,15 +36,29 @@
 .format-popover .color-palette{margin:7px 0}.format-popover>button{font-size:12px}
 
 .top-band,.row-gap{display:flex;width:max-content;min-width:calc(var(--label) + var(--width));background:#fafbfd}
- .board .ruler{z-index:6}.top-band{height:var(--top-band,8px)}.row-gap{height:var(--gap);position:relative}.row-gap .track,.top-band .track{background-color:#fafbfd}
-.workspace{--group-gap:76px}
-.board .lane .name{padding-inline:var(--s8)}.board.has-groups{--label:calc(146px + var(--group-gap))}
-.board.has-groups :is(.lane,.row-gap,.ruler,.top-band) .name{padding-left:calc(var(--group-gap) + var(--s8))}
+ .board .ruler{z-index:6}.top-band{height:var(--top-band,0px)}.row-gap{height:var(--gap);position:relative}.row-gap .track,.top-band .track{background-color:#fafbfd}
+.workspace{--groups-width:160px}
+.workspace:has(#group-tree:not([hidden])){grid-template-columns:var(--rail) var(--groups-width) minmax(0,1fr)}
+.board .lane .name{padding-inline:var(--s8)}
 .name :is(.row-grip,[data-remove]){opacity:0}
 .ruler .name::before,.spare .name::before{content:"";flex:0 0 var(--grip)}.ruler .name{gap:5px}
 .name:is(:hover,:focus-within) :is(.row-grip,[data-remove]),.row-dragging .row-grip{opacity:1}
-.group-band{position:absolute;pointer-events:none;z-index:5;left:0;right:0;top:calc(var(--ruler) + var(--group-top));height:var(--group-height);padding:var(--s4) 0}
-.group-card{position:sticky;pointer-events:auto;left:5px;display:grid;place-items:center;text-align:center;width:calc(var(--group-gap) - 9px);height:100%;margin-left:5px;padding:4px;background:#eaf1fa;color:#2c4a70;border-color:#c6d7eb;font-size:11px;font-weight:600;line-height:1.3}.group-card:hover{background:#deebfa}.group-card>span{min-width:0;max-width:100%;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;white-space:pre-line;overflow-wrap:anywhere}
+#group-tree{display:grid;grid-template-rows:var(--ruler) minmax(0,1fr);min-width:0;min-height:0;border-right:1px solid #aeb9ca;background:#f8fafd}
+#group-tree .rail-label{place-items:center start;padding-left:var(--s8)}
+#group-list{overflow:auto;min-height:0;padding:var(--s4);scrollbar-width:thin}
+.group-card{display:grid;grid-template-columns:18px minmax(0,1fr) min-content;align-items:center;min-height:30px;margin:0 0 var(--s4) calc(var(--indent)*8px);border:1px solid #c6d7eb;border-radius:6px;background:#eaf1fa;color:#2c4a70}
+.group-card[data-depth]:not([data-depth="0"]){border-left:2px solid #9eb9d8}
+.group-card[data-empty-group]{border-style:dashed;background:#f4f8fe}
+.group-card[data-group-selected]{background:#dcecff;border-color:#8ab8ec}
+.group-card[data-group-dragging]{opacity:.65}
+.group-card>button{min-width:0;padding:0;border:0;background:transparent;color:inherit}
+.group-card .group-grip{justify-self:stretch;display:grid;place-items:center;cursor:grab;touch-action:none;color:#536c8d}
+.group-grip .icon{width:14px;height:14px;stroke-width:3.5;stroke-linecap:round}
+.group-card .group-label{font-size:12px;font-weight:600;text-align:left;line-height:26px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.group-count{color:#62758e;font:11px system-ui;padding:0 var(--s4);font-variant-numeric:tabular-nums}
+.name[data-member-group]{box-shadow:inset 2px 0 #a6bfdf}
+.name[data-group-highlight]{background:#e4effd;box-shadow:inset 2px 0 #1267ce}
+.workspace:has(#group-tree:not([hidden])) .lane-panel{left:calc(var(--rail) + var(--groups-width) + var(--s8));width:min(288px,calc(100vw - var(--rail) - var(--groups-width) - 28px))}
 .row-gap .name{position:sticky;padding:0 var(--s8);justify-content:flex-end;background:#f9fbfe;z-index:4}
 .gap-target{position:absolute;right:var(--s8);top:50%;transform:translateY(-50%);padding:0 5px;line-height:12px;background:#f9fbfe;border-color:transparent;color:#456386;opacity:0}
 .row-gap .name:hover .gap-target,.gap-target:is(:hover,:focus-visible){opacity:1}
@@ -57,25 +71,22 @@
 .spare .row-name{color:#606d7b;font-weight:400}.name .diff-names button{font-size:13px;white-space:pre-line;max-height:22px}.diff-names{gap:1px}
 .controls textarea{resize:vertical;min-width:0;padding:5px 7px;font:inherit;border:1px solid var(--line);border-radius:5px}
 .inline-caption{resize:vertical;min-height:32px;line-height:1.25}.block-face.value,.block-face .value{white-space:pre-line;text-align:center}
-@media(max-width:820px){.workspace{--group-gap:60px;margin-inline:var(--s8)}.preview{margin-inline:var(--s8)}.board.has-groups{--label:calc(106px + var(--group-gap))}#timeline-hint{display:none}}
+@media(max-width:820px){.workspace{--groups-width:134px;margin-inline:var(--s8)}.preview{margin-inline:var(--s8)}#timeline-hint{display:none}}
 @media(max-height:790px){.rail .wave-tools>button{height:32px}.rail .wave-tools svg.icon{width:22px;height:22px}}
 #timeline-bar{grid-column:1/-1;min-width:0;border-radius:7px 7px 0 0}
 #timeline-bar strong{white-space:nowrap}
 #timeline-hint{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px}
-#timeline-bar:has(#group-shelf:not([hidden])) #timeline-hint{display:none}
 .rail-label{display:grid;place-items:center;width:100%;height:var(--ruler);flex:none;background:#f4f7fc;border-bottom:1px solid #aeb9ca;color:#607085;font-size:12px}
-#group-shelf{display:flex;flex:0 1 auto;gap:var(--s4);min-width:0;overflow:auto;scrollbar-width:thin}
-#group-shelf button,#ungroup-target{height:26px;flex:none;white-space:nowrap;border-style:dashed;line-height:1;padding:0 var(--s8);font-size:12px}
-#group-shelf button{max-width:180px;text-overflow:ellipsis;overflow:hidden;color:#315778;background:#f3f7fc}
+#ungroup-target{height:26px;flex:none;white-space:nowrap;line-height:1;padding:0 var(--s8);font-size:12px}
 #ungroup-target{display:grid;place-items:center;border:1px dashed #bc8090;border-radius:6px;color:#8e374c;background:#fff3f5}
-.dragging-row :is(.group-card,[data-group-empty]){border-style:dashed;border-color:#7da6d6}
-:is(.group-card,[data-group-empty],#ungroup-target)[data-drop-hot]{background:#d5e9ff;border-color:#1267ce;outline:2px solid #1267ce;outline-offset:-2px;color:#153c65}
+.dragging-row .group-card{border-style:dashed;border-color:#7da6d6}
+:is(.group-card,#ungroup-target)[data-drop-hot]{background:#d5e9ff;border-color:#1267ce;outline:2px solid #1267ce;outline-offset:-2px;color:#153c65}
 #ungroup-target[data-drop-hot]{background:#ffe5ea;border-color:#b42d4b;outline-color:#b42d4b;color:#842137}
 @media(max-height:670px){#preview-wrap{height:clamp(88px,var(--preview-h,18dvh),55dvh)}.wave-tools{gap:2px}.rail .wave-tools>button{height:30px}.rail .wave-tools svg.icon{width:20px;height:20px}}
 </style>
 <header class="titlebar"><span id="brand" style="color:#1267ce"></span><h1>ScratchDrom</h1><span class="app-version" aria-label="앱 버전">v__APP_VERSION__</span><input id="name" aria-label="프로젝트 이름" value="제목 없는 타이밍도"></header>
 <nav class="commands" aria-label="프로젝트"><button id="new">새로 만들기</button><button id="open">열기</button><button id="save">저장</button><input type="file" id="file" accept=".json" hidden><button id="undo" title="실행 취소 (Ctrl+Z)">↶</button><button id="redo" title="다시 실행 (Ctrl+Shift+Z)">↷</button><span class="space"></span><label><span class="long">격자</span><select id="snap" aria-label="격자 간격"><option value="1">1 T</option><option value=".5">½ T</option><option value=".25">¼ T</option><option value=".125" selected>⅛ T</option><option value=".0625">¹⁄₁₆ T</option></select></label><label><select id="zoom" aria-label="타임라인 확대·축소"><option value="72">75%</option><option value="96" selected>100%</option><option value="144">150%</option><option value="192">200%</option></select></label><div class="menu"><button id="exports" type="button" class="primary" aria-expanded="false">내보내기 ▾</button><div class="menu-panel" id="export-menu" hidden><button data-export="png">PNG 이미지</button><button data-export="svg">SVG 이미지</button><button data-export="vsdx">편집 가능한 Visio (.vsdx)</button><button data-export="json">WaveJSON</button></div></div></nav>
-<main class="workspace"><header class="section-bar" id="timeline-bar"><strong>타임라인</strong><span id="timeline-hint" class="muted">도구를 끌어 배치 · 행 손잡이로 이동 · 더블클릭해 편집</span><div id="group-shelf" aria-label="빈 신호 그룹" hidden></div><span class="space"></span><span id="ungroup-target" hidden>그룹 밖으로</span></header><aside class="rail" aria-label="타이밍도 도구"><div class="rail-label">도구</div><div id="rail" class="wave-tools"></div><div class="rail-divider"></div><button type="button" id="group-tool" aria-label="신호 그룹 만들기" title="신호 그룹 만들기" aria-pressed="false"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4H4V20H7 M10 6H20M10 12H20M10 18H20"/></svg></button></aside><section class="editor" aria-label="편집기"><div class="scroller" id="scroller"><div class="board" id="board" tabindex="-1" aria-label="타임라인 격자"></div></div></section><div id="drop-trash" hidden aria-hidden="true">여기에 놓아 삭제</div><div id="drag-tile" hidden aria-hidden="true"></div><div class="popover" id="popover" hidden></div><aside class="popover lane-panel" id="lane-panel" aria-label="신호 구성" hidden></aside></main>
+<main class="workspace"><header class="section-bar" id="timeline-bar"><strong>타임라인</strong><span id="timeline-hint" class="muted">도구를 끌어 배치 · 행 손잡이로 이동 · 더블클릭해 편집</span><span class="space"></span><span id="ungroup-target" hidden>그룹 밖으로</span></header><aside class="rail" aria-label="타이밍도 도구"><div class="rail-label">도구</div><div id="rail" class="wave-tools"></div><div class="rail-divider"></div><button type="button" id="group-tool" aria-label="신호 그룹 만들기" title="신호 그룹 만들기" aria-pressed="false"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4H4V20H7 M10 6H20M10 12H20M10 18H20"/></svg></button></aside><aside id="group-tree" aria-label="신호 그룹" hidden><div class="rail-label">신호 그룹</div><div id="group-list"></div></aside><section class="editor" aria-label="편집기"><div class="scroller" id="scroller"><div class="board" id="board" tabindex="-1" aria-label="타임라인 격자"></div></div></section><div id="drop-trash" hidden aria-hidden="true">여기에 놓아 삭제</div><div id="drag-tile" hidden aria-hidden="true"></div><div class="popover" id="popover" hidden></div><aside class="popover lane-panel" id="lane-panel" aria-label="신호 구성" hidden></aside></main>
 <section class="preview" aria-label="WaveDrom 미리보기"><div id="split" title="드래그하여 미리보기 높이 조절"></div><div class="section-bar"><strong>WaveDrom 미리보기</strong><span class="space"></span><details class="preview-display"><summary>파형 표시</summary><div class="preview-display-panel"><label>신호 이름 크기 (pt)<input id="signal-font-pt" type="number" min="6" max="24" step=".5" placeholder="기본"></label><label>신호 행 간격 (pt)<input id="signal-gap-pt" type="number" min="0" max="36" step=".5" placeholder="7.5"></label><button id="reset-display" type="button">기본값으로</button></div></details><button id="copy-png">PNG 복사</button><button id="popout">새 창에서 보기</button><button id="toggle-preview" aria-expanded="true">접기</button></div><div id="preview-wrap"><div id="WaveDrom_Display_0"></div></div></section>
 <aside class="format-popover" id="format-popover" aria-label="서식" hidden></aside>
 <dialog id="preview-dialog" aria-labelledby="preview-dialog-title"><header><strong id="preview-dialog-title">WaveDrom 미리보기</strong><span class="muted">브라우저에서 새 창을 열지 못했습니다.</span><span class="space"></span><button id="close-preview-dialog">닫기</button></header><div id="preview-surface"><div id="preview-sheet"></div></div></dialog>

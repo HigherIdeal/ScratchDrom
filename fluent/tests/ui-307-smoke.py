@@ -120,59 +120,88 @@ with TemporaryDirectory(prefix="sd307-gui-") as temporary, sync_playwright() as 
     def make_group(name):
         page.locator('#group-tool').click()
         page.locator('[data-group-name]').fill(name)
-        if visual_dir:
-            page.screenshot(path=out / "create-group.png")
         page.locator('[data-group-action="create"]').click()
+        return next(g["id"] for g in save()["groups"] if g["name"] == name)
 
     def middle(rect):
         return rect["x"] + rect["width"] / 2, rect["y"] + rect["height"] / 2
 
-    def drag_row(index, target):
-        handle = page.locator(f'[data-reorder="{index}"]')
+    def drag(source, target, accepted=True):
+        handle = page.locator(source)
         handle.scroll_into_view_if_needed()
-        page.mouse.move(*middle(handle.bounding_box()))
+        point = middle(handle.bounding_box())
+        page.mouse.move(*point)
         page.mouse.down()
-        page.mouse.move(*middle(handle.bounding_box()), steps=2)
-        x, y = middle(handle.bounding_box())
-        page.mouse.move(x - 8, y, steps=4)
+        page.mouse.move(point[0] - 8, point[1], steps=4)
         page.mouse.move(*middle(box(target)), steps=8)
-        expect(page.locator(target)).to_have_attribute("data-drop-hot", "")
-        if visual_dir and target == '[data-group-empty]':
-            page.screenshot(path=out / "drop-into-group.png")
+        if accepted:
+            expect(page.locator(target)).to_have_attribute("data-drop-hot", "")
+        else:
+            expect(page.locator(target)).not_to_have_attribute("data-drop-hot", "")
         page.mouse.up()
 
-    make_group("Read\npaths")
+    def gc(key):
+        return f'[data-group-card="{key}"]'
+
+    def rename(key, value):
+        page.locator(f'[data-group-label="{key}"]').click()
+        page.locator('[data-group-name]').fill(value)
+        page.locator('[data-group-action="rename"]').click()
+
+    page.set_viewport_size({"width": 1024, "height": 768})
+    child = make_group("Read\npaths")
+    parent = make_group("Memory")
     st = save()
-    assert len(st.get("emptyGroups", [])) == 1 and not any("group" in lane for lane in st["lanes"]), st
+    assert len(st.get("groups", [])) == 2 and not any("group" in lane for lane in st["lanes"]), st
+    expect(page.locator('#group-tree')).to_be_visible()
+    assert box('#group-tree')["x"] < box('[data-lane-index="0"]')["x"]
     page.once("dialog", lambda dialog: dialog.accept())
-    page.locator("#file").set_input_files({"name": "QA-empty-group.json", "mimeType": "application/json",
+    page.locator("#file").set_input_files({"name": "QA-empty-groups.json", "mimeType": "application/json",
                                          "buffer": json.dumps({**project, "project": st}).encode()})
     expect(page.locator("#status")).to_have_text("편집용 프로젝트를 열었습니다.")
-    expect(page.locator('[data-group-empty]')).to_have_count(1)
-    drag_row(0, '[data-group-empty]')
-    card = page.locator('[data-group-card]')
-    expect(card).to_have_count(1)
-    assert card.evaluate("(e) => !e.closest('.lane')")
-    drag_row(2, '[data-group-card]')
+    expect(page.locator('[data-empty-group]')).to_have_count(2)
+    drag('[data-reorder="0"]', gc(child))
+    drag('[data-reorder="2"]', gc(child))
+    drag(f'[data-group-move="{child}"]', gc(parent))
+    expect(page.locator(gc(child))).to_have_attribute("data-depth","1")
     st = save()
     assert [l["id"] for l in st["lanes"]] == ["clk", "cmd", "dq"], st
     assert st["lanes"][0]["group"] == st["lanes"][1]["group"] and st["lanes"][1]["group"]["name"] == "Read\npaths", st
-    assert not st["lanes"][2].get("group") and not st.get("emptyGroups"), st
+    assert not st["lanes"][2].get("group"), st
     assert {a["b"].get("block") for a in st["arrows"]} == {"clock", None}, st
-    drag_row(1, '#ungroup-target')
+    drag(f'[data-group-move="{parent}"]',gc(child),accepted=False)
+    assert all(g.get("parent") != child for g in save()["groups"]), "Cycle accepted"
+    drag('[data-reorder="1"]','#ungroup-target')
     assert "group" not in save()["lanes"][1]
     page.locator('#undo').click()
-    assert save()["lanes"][1]["group"]["name"] == "Read\npaths"
-    card.click()
-    page.locator('[data-group-name]').fill("Renamed")
-    page.locator('[data-group-action="rename"]').click()
-    assert save()["lanes"][0]["group"]["name"] == "Renamed"
-    # Reordering within or beyond a group remains independent from membership.
+    assert save()["lanes"][1]["group"]["id"] == child
+    drag(f'[data-group-move="{child}"]','#ungroup-target')
+    expect(page.locator(gc(child))).to_have_attribute("data-depth","0")
+    page.locator('#undo').click()
+    expect(page.locator(gc(child))).to_have_attribute("data-depth","1")
+    rename(parent,"Memory read")
+    rename(child,"Command section")
+    st = save()
+    assert st["lanes"][0]["group"]["name"] == "Command section"
+    assert next(g for g in st["groups"] if g["id"]==parent)["name"] == "Memory read"
+    page.once("dialog", lambda dialog: dialog.accept())
+    page.locator("#file").set_input_files({"name": "QA-nested.json", "mimeType": "application/json",
+                                         "buffer": json.dumps({**project, "project": st}).encode()})
+    expect(page.locator("#status")).to_have_text("편집용 프로젝트를 열었습니다.")
+    expect(page.locator(gc(child))).to_have_attribute("data-depth","1")
+    expect(page.locator('#WaveDrom_Display_0 [data-visio-group="Memory read"]')).to_have_count(1)
+    expect(page.locator('#WaveDrom_Display_0 [data-visio-group="Command section"]')).to_have_count(1)
+    page.locator('#exports').click()
+    with page.expect_download() as grabbed:
+        page.locator('[data-export="json"]').click()
+    wd=json.loads(grabbed.value.path().read_text())
+    assert wd["signal"][0][0]=="Memory read" and wd["signal"][0][1][0]=="Command section",wd["signal"]
+    assert next(g for g in wd["scratchdrom"]["groups"] if g["id"]==child)["parent"]==parent
     page.locator('[data-reorder="1"]').focus()
     page.keyboard.press("ArrowDown")
     assert [l["id"] for l in save()["lanes"]] == ["clk", "dq", "cmd"]
     assert page.locator('[data-group-card]').count() == 2
-    print("PASS persistent empty group, actual drag/drop, regroup/reorder, anchors, drag-out, Undo and rename")
+    print("PASS named empty groups, actual row/group drag/drop, cycles rejected, row/group detach and Undo, both labels renamed, reopened, nested WaveJSON/SVG")
 
     page.locator('.block[data-item="clock"]').click(button="right")
     swatch = page.locator('#format-popover [data-opt="border"][aria-label="빨강"]')
@@ -233,7 +262,8 @@ with TemporaryDirectory(prefix="sd307-gui-") as temporary, sync_playwright() as 
                       ("DQ 1", "return", "Data Return", "bus", 6, 4, .125, "BURST 1"),
                       ("Ready", None, "", "signal", 8, 4, 0, "1"),
                   ])],
-        "emptyGroups": [{"id": "extras", "name": "Reference"}]}}
+        "groups": [{"id": "ddr", "name": "DDR I/O"}, {"id": "request", "name": "Request", "parent": "ddr"},
+                   {"id": "return", "name": "Data Return", "parent": "ddr"}, {"id": "extras", "name": "Reference"}]}}
     for width, height in [(1440, 900), (1024, 768), (768, 640)]:
         visual.set_viewport_size({"width": width, "height": height})
         for fixture in ["blank", "dense"]:
@@ -242,7 +272,7 @@ with TemporaryDirectory(prefix="sd307-gui-") as temporary, sync_playwright() as 
                 visual.locator("#file").set_input_files({"name": "Layout.json", "mimeType": "application/json", "buffer": json.dumps(dense).encode()})
                 expect(visual.locator("#status")).to_have_text("편집용 프로젝트를 열었습니다.")
             else:
-                expect(visual.locator("#group-shelf")).to_be_hidden()
+                expect(visual.locator("#group-tree")).to_be_hidden()
             dims = visual.evaluate("""() => {
                 const b = s => document.querySelector(s).getBoundingClientRect();
                 const near = (x, y) => Math.abs(x - y) <= 1;
@@ -255,16 +285,27 @@ with TemporaryDirectory(prefix="sd307-gui-") as temporary, sync_playwright() as 
                     rail: near(header.bottom,rail.y) && near(b('.rail-label').bottom,ruler.bottom),
                     tool: Math.abs(tool.y-row.y) <= 8,
                     gutter: near(row.left,b('#notes').left), accessible: b('#group-tool').bottom <= workspace.bottom && lastTool.bottom <= tools.bottom,
-                    railGeometry: [lastTool.bottom, tools.bottom, b('#group-tool').bottom, workspace.bottom], compact: row.left < (innerWidth <= 820 ? 256 : 320),
+                    railGeometry: [lastTool.bottom, tools.bottom, b('#group-tool').bottom, workspace.bottom], compact: row.left < (innerWidth <= 820 ? 362 : 405),
                     previewInset: near(b('#WaveDrom_Display_0').x-preview.x,13) };
             }""")
-            assert dims["width"] == width and dims["top"] == 8 and dims["firstY"] < 170, dims
+            assert dims["width"] == width and dims["top"] == 0 and dims["firstY"] < 162, dims
             assert all(dims[key] for key in ("horizontal", "vertical", "rail", "tool", "gutter", "accessible", "compact", "previewInset")), dims
             if visual_dir:
                 visual.screenshot(path=out / f"{fixture}-{width}x{height}.png")
+            if fixture=="blank" and width==1024:
+                visual.locator('#group-tool').click()
+                visual.locator('[data-group-name]').fill("New group")
+                visual.locator('[data-group-action="create"]').click()
+                expect(visual.locator('#group-tree')).to_be_visible()
+                expect(visual.locator('[data-empty-group]')).to_have_count(1)
+                assert visual.locator('[data-empty-group]').bounding_box()["x"] < visual.locator('[data-lane-index="0"]').bounding_box()["x"]
+                assert visual.locator('.lane:not(.spare)').count()==1
+                if visual_dir:
+                    visual.screenshot(path=out / "blank-group-1024x768.png")
             if fixture == "dense":
-                expect(visual.locator('[data-group-empty]')).to_be_visible()
-                expect(visual.locator('[data-group-card]')).to_have_count(2)
+                expect(visual.locator('[data-empty-group]')).to_be_visible()
+                expect(visual.locator('[data-group-card]')).to_have_count(4)
+                assert visual.locator('[data-group-card="request"]').get_attribute("data-depth") == "1"
                 card_x = visual.locator('[data-group-card]').first.bounding_box()["x"]
                 visual.locator('#scroller').evaluate("(e) => e.scrollLeft=320")
                 assert abs(visual.locator('[data-group-card]').first.bounding_box()["x"] - card_x) <= 1

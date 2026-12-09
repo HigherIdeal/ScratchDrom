@@ -67,29 +67,37 @@ const run=async()=>{
  check(state.lanes.length===3&&state.lanes[0].blocks.find(b=>b.kind==='text')?.offset>.5,'No editable text object was placed in the lane gap.');
  check([...all('#notes [data-item]')].some(el=>el.dataset.kind==='text'),'Placed text not in editing overlay.');
 
- q('#group-tool').click();
- q('[data-group-name]').value='Read\npaths';q('[data-group-action="create"]').click();
+ function create(name){
+  q('#group-tool').click();q('[data-group-name]').value=name;q('[data-group-action="create"]').click();
+ }
+ create('Read\npaths');create('Parent');
  state=await save();
- check(state.emptyGroups?.length===1&&!state.lanes.some(l=>l.group),'Group must exist before assigning rows.');
- const drag=(i,target)=>{
-  const grip=q('[data-reorder="'+i+'"]');
+ check(state.groups?.length===2&&!state.lanes.some(l=>l.group),'Empty group catalog must exist before assigning rows.');
+ const [child,parent]=state.groups;
+ const card=id=>q('[data-group-card="'+id+'"]');
+ const drag=(grip,target)=>{
   const x=el=>{const r=el.getBoundingClientRect();return r.left+r.width/2};
   pointer(grip,x(grip),y(grip),'pointerdown');
   pointer(window,x(target),y(target),'pointermove');
   pointer(window,x(target),y(target),'pointerup');
  };
  q('#board').setPointerCapture=()=>{};
- drag(0,q('[data-group-empty]'));
- drag(1,q('[data-group-card]'));
+ q('#group-list').setPointerCapture=()=>{};
+ drag(q('[data-reorder="0"]'),card(child.id));
+ drag(q('[data-reorder="1"]'),card(child.id));
+ drag(q('[data-group-move="'+child.id+'"]'),card(parent.id));
  state=await save();
- check(state.lanes[0].group.name==='Read\npaths'&&state.lanes[1].group.name===state.lanes[0].group.name&&!state.emptyGroups,'Drag did not assign groups.');
- check(all('[data-group-card]').length===1,'Two lanes should share one card.');
- check(!q('[data-group-card]').closest('.lane'),'Group card must not be part of the first lane.');
- q('[data-group-card]').click();q('[data-group-action="ungroup"]').click();
+ check(state.lanes[0].group.name==='Read\npaths'&&state.lanes[1].group.id===child.id,'Drag did not assign groups.');
+ check(state.groups.find(g=>g.id===child.id).parent===parent.id,'Drag did not nest child.');
+ check(card(child.id).dataset.depth==='1'&&!card(child.id).closest('.lane'),'Nested group is not in the independent left pane.');
+ check(q('#WaveDrom_Display_0 [data-visio-group="Parent"]')&&all('#WaveDrom_Display_0 [data-visio-group]').some(g=>g.getAttribute("data-visio-group")==="Read\npaths"),'Hierarchy was not rendered.');
+ drag(q('[data-group-move="'+parent.id+'"]'),card(child.id));
+ check((await save()).groups.every(g=>g.id!==parent.id||!g.parent),'A cycle was introduced.');
+ q('[data-group-label="'+parent.id+'"]').click();q('[data-group-action="ungroup"]').click();
  state=await save();
- check(!state.lanes[0].group&&!state.lanes[1].group,'Ungroup did not clear both lanes.');
+ check(state.groups.length===1&&!state.groups[0].parent&&state.lanes[0].group.id===child.id,'Removing a parent should lift its child while retaining membership.');
  q('#undo').click();
- check(all('[data-group-card]').length===1,'Undo did not restore the group.');
+ check(card(child.id).dataset.depth==='1','Undo did not restore group nesting.');
 
 };
 try{
@@ -101,5 +109,5 @@ try{
  const result=spawnSync(process.env.CHROMIUM||'chromium',['--headless','--no-sandbox','--disable-gpu','--disable-dev-shm-usage','--user-data-dir='+join(tmp,'profile'),'--window-size=1440,1000','--virtual-time-budget=2000','--dump-dom',file],{encoding:'utf8',maxBuffer:16e6,timeout:20_000});
  if(result.error)throw result.error;
  assert.equal(result.stdout.match(/data-result="([^"]*)"/)?.[1],'PASS',result.stderr);
- console.log('Chromium editor: arrow above/left/below, independent pt spacing, gap text, empty group + drag grouping, undo.');
+ console.log('Chromium editor: arrow above/left/below, independent pt spacing, gap text, nested groups, cycle prevention, undo.');
 }finally{rmSync(tmp,{recursive:true,force:true});}

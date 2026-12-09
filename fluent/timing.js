@@ -92,15 +92,32 @@
     }
     return {name:waveName(lane),wave:wave.join(''),period:1/scale,...(data.length?{data}:{})};
   }
-  function runs(lanes){
-    const out=[];
-    for(let i=0;i<lanes.length;){
-      const group=lanes[i].group;
-      let j=i+1;
-      if(group?.id)while(j<lanes.length&&lanes[j].group?.id===group.id)j++;
-      out.push({group,first:i,last:j-1});i=j;
+  function groupCatalog(state){
+    const groups=new Map();
+    for(const l of state.lanes||[])if(l?.group?.id&&!groups.has(l.group.id))groups.set(l.group.id,l.group);
+    for(const g of [...(state.emptyGroups||[]),...(state.groups||[])])groups.set(g.id,g);
+    return groups;
+  }
+  function groupChain(key,catalog){
+    const path=[], seen=new Set();
+    for(let g=catalog.get(key);g&&!seen.has(g.id);g=catalog.get(g.parent)){
+      path.push(g);seen.add(g.id);
     }
-    return out;
+    return path.reverse();
+  }
+  function groupRuns(lanes,catalog){
+    const tree=[], stack=[];
+    lanes.forEach((lane,i)=>{
+      const path=groupChain(lane.group?.id,catalog);
+      while(stack.length&&stack.some((run,k)=>run.group!==path[k]))stack.pop();
+      for(let depth=stack.length;depth<path.length;depth++){
+        const node={group:path[depth],first:i,last:i,depth,children:[]};
+        (stack.at(-1)?.children||tree).push(node);stack.push(node);
+      }
+      for(const run of stack)run.last=i;
+      (stack.at(-1)?.children||tree).push({first:i,last:i});
+    });
+    return tree;
   }
   function waveJSON(state){
     const count=Math.max(1,Math.min(512,Math.ceil(num(state.cycles,12))));
@@ -108,13 +125,14 @@
     const arrows=state.arrows||[];
     const needsResolution=lanes.some(l=>!justStock(l.blocks.filter(b=>!outer(b))))||
       arrows.some(a=>[a.a,a.b].some(p=>p&&!Number.isInteger(p.time)));
-    const extended=needsResolution||arrows.length||lanes.some(l=>l.blocks.some(outer)||l.group||l.gapAfterPt!=null||l.blocks.some(b=>b.border));
+    const extended=needsResolution||arrows.length||state.groups?.length||lanes.some(l=>l.blocks.some(outer)||l.group||l.gapAfterPt!=null||l.blocks.some(b=>b.border));
     const scale=needsResolution?16:1;
     const signal=lanes.map(l=>needsResolution?coarseLane(l,count,scale):standardLane(l,count));
     const edge=stockArrows(signal,lanes,arrows,scale);
-    const grouped=runs(lanes).map(({group,first,last})=>group?.id?[group.name,...signal.slice(first,last+1)]:signal[first]);
+    const groupSignal=nodes=>nodes.map(({group,first,children})=>group?[group.name,...groupSignal(children)]:signal[first]);
+    const grouped=groupSignal(groupRuns(lanes,groupCatalog(state)));
     return {head:{tick:count===1?Math.ceil(state.origin||0)+' 1':Math.ceil(state.origin||0)},...(needsResolution?{config:{hscale:scale}}:{}),signal:grouped,...(edge.length?{edge}:{}),
-      ...(extended?{scratchdrom:{version:1,cycles:count,lanes,arrows}}:{})};
+      ...(extended?{scratchdrom:{version:1,cycles:count,lanes,arrows,...(state.groups?.length?{groups:state.groups}:{})}}:{})};
   }
   function stockArrows(signal,lanes,arrows,scale){
     if(!arrows.length)return [];
@@ -409,12 +427,13 @@
     const bg=svg.querySelector('#waves_0 > rect');
     if(bg){bg.setAttribute('width',width);bg.setAttribute('height',height);}
   }
-  function signalLayout(svg,g,lanes,pairs,display={}){
+  function signalLayout(svg,g,lanes,pairs,display={},catalog){
     const fontPt=Number.isFinite(display.fontPt)?Math.max(6,Math.min(24,display.fontPt)):11, fontPx=fontPt*4/3;
     const font=s=>lines(s).length;
     const step=fontPx+1;
     const gap=(Number.isFinite(display.gapPt)?Math.max(0,Math.min(36,display.gapPt)):7.5)*4/3;
-    const groups=runs(lanes).filter(({group})=>group?.id), names=lanes.map((lane,i)=>pairs[i]||[lane.name||' ']);
+    const collect=nodes=>nodes.flatMap(node=>node.group?[node,...collect(node.children)]:[]);
+    const groups=collect(groupRuns(lanes,catalog)), names=lanes.map((lane,i)=>pairs[i]||[lane.name||' ']);
     const heights=names.map(parts=>Math.max(BRICK,parts.reduce((h,s)=>h+font(s)*step,0)-1+(parts.length>1?2:0)));
     const gapAfter=(lane,i)=>i<lanes.length-1&&lane.gapAfterPt!=null?Math.max(0,Math.min(72,num(lane.gapAfterPt)))*4/3:gap;
     const yByIndex=[];let y=gap/2,nameWidth=0;
@@ -438,9 +457,13 @@
     const total=y-gap/2;
     for(const line of g.querySelectorAll('#gmarks_0 line'))line.setAttribute('y2',total);
     const x=+g.getAttribute('transform').match(/-?[\d.]+/g)[0];
-    const braceX=-Math.ceil(nameWidth)-19;
+    const closestBrace=-Math.ceil(nameWidth)-19;
+    const widths=[], offsets=[];
+    for(const {group,depth} of groups)widths[depth]=Math.max(widths[depth]||0,...lines(group.name).map(r=>estimateName(r,fontPx)));
+    for(let i=widths.length-1;i>=0;i--)offsets[i]=(offsets[i+1]||0)+(widths[i+1]!=null?Math.ceil(widths[i+1])+24:0);
     let groupWidth=0;
-    for(const {group,first,last} of groups){
+    for(const {group,first,last,depth} of groups){
+      const braceX=closestBrace-offsets[depth];
       const item=el(svg.ownerDocument,'g',{'data-visio-group':group.name});
       const hi=yByIndex[first]-heights[first]/2,lo=yByIndex[last]+heights[last]/2,mid=(hi+lo)/2,m=4;
       const d=`M${braceX+6} ${hi}Q${braceX} ${hi} ${braceX} ${hi+m}V${mid-m}Q${braceX} ${mid} ${braceX-6} ${mid}Q${braceX} ${mid} ${braceX} ${mid+m}V${lo-m}Q${braceX} ${lo} ${braceX+6} ${lo}`;
@@ -450,9 +473,9 @@
       const lx=braceX-11;
       if(!multiline(label,group.name,lx,mid,step)){label.textContent=group.name;label.setAttribute('x',lx);label.setAttribute('y',mid);}
       let w;try{w=label.getBBox?.().width}catch{}
-      groupWidth=Math.max(groupWidth,w||Math.max(...lines(group.name).map(r=>estimateName(r,fontPx))));
+      groupWidth=Math.max(groupWidth,offsets[depth]+(w||Math.max(...lines(group.name).map(r=>estimateName(r,fontPx)))));
     }
-    const extraLeft=Math.max(0,Math.ceil((groups.length?groupWidth-braceX+23:nameWidth+16)-x));
+    const extraLeft=Math.max(0,Math.ceil((groups.length?groupWidth-closestBrace+23:nameWidth+16)-x));
     resize(svg,g,extraLeft,total-30*lanes.length);
     return {pitch:BRICK+gap,yByIndex,heights};
   }
@@ -513,7 +536,7 @@
         drawBusLabels(drawing,events(lane,count));
       }
     });
-    const layout=signalLayout(svg,g,lanes,pairs,state.display);
+    const layout=signalLayout(svg,g,lanes,pairs,state.display,groupCatalog(state));
     if(globalThis.ScratchNotes){
       const rowY=i=>layout.yByIndex[i];
       const laneIndex=new Map(lanes.map((l,i)=>[String(l.id),i]));
@@ -560,5 +583,5 @@
     padAnnotations(svg,g);
     return svg;
   }
-  globalThis.ScratchTiming={render,waveJSON,events,differentialNames,DEFAULT_SLEW};
+  globalThis.ScratchTiming={render,waveJSON,events,differentialNames,groupCatalog,groupChain,DEFAULT_SLEW};
 })();
