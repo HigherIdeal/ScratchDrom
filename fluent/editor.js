@@ -1037,6 +1037,12 @@ function closeAddMenu(restore=false){
 function positionAddMenu(){
  const button=addScope?.button,rect=button?.getBoundingClientRect(),visible=scroller.getBoundingClientRect();
  if(!button?.isConnected||rect.bottom<visible.top||rect.top>visible.bottom){closeAddMenu();return}
+ if(button.closest('.group-bar')){
+  const center=(Math.max(rect.top,visible.top)+Math.min(rect.bottom,visible.bottom))/2;
+  addMenu.style.left=Math.max(4,Math.min(rect.right+4,innerWidth-addMenu.offsetWidth-4))+'px';
+  addMenu.style.top=Math.max(4,Math.min(center-addMenu.offsetHeight/2,innerHeight-addMenu.offsetHeight-4))+'px';
+  return;
+ }
  addMenu.style.left=Math.max(4,Math.min(rect.left,innerWidth-addMenu.offsetWidth-4))+'px';
  addMenu.style.top=(rect.bottom+addMenu.offsetHeight+8<=innerHeight?rect.bottom+4:Math.max(4,rect.top-addMenu.offsetHeight-4))+'px';
 }

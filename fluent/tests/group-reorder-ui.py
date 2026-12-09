@@ -86,6 +86,8 @@ with TemporaryDirectory(prefix="sd-groups-") as folder, sync_playwright() as pw:
         box=c.bounding_box(); top=track(first).bounding_box(); bottom=track(last).bounding_box()
         assert abs(box["y"]-top["y"]-2)<=1
         assert abs(box["y"]+box["height"]-bottom["y"]-bottom["height"]+2)<=1
+        plus=c.locator("[data-add-group]").bounding_box()
+        assert abs(plus["height"]-box["height"])<=6, (group,plus,box)
         return box["height"]
 
     open_project(dense)
