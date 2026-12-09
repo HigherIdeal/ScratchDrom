@@ -98,7 +98,7 @@ board.oncontextmenu=e=>{
  e.preventDefault();inlineInput?.blur();close();selected=range=null;board.querySelectorAll('.block[aria-pressed=true]').forEach(b=>b.setAttribute('aria-pressed','false'));drawOverlay();
  const key=item.a?'ink':'border';
  const title=item.a?'화살표 선 색상':item.kind==='pwl'?'PWL 선 색상':'테두리 색상';
- const base=item.a?'#344b66':item.kind==='pwl'?(item.ink||'#634caa'):({clock:'#4b77a9',bus:'#738698',signal:'#7f67ae',special:'#67788d',text:'#263141',pwl:'#634caa'})[item.kind];
+ const base=item.a?'#344b66':item.kind==='pwl'?(item.ink||'#634caa'):({clock:'#575552',bus:'#5f5c57',signal:'#6a5575',special:'#696763',text:'#263141',pwl:'#634caa'})[item.kind];
  format.dataset.item=item.id;format.dataset.key=key;
  format.innerHTML='<strong>서식</strong><div class="controls">'+palette(title,key,{...item,kind:item.a?'arrow':item.kind,[key]:item[key]||base})+'</div><button type="button" data-reset-color>기본 색상</button>';
  format.querySelector('details').open=true;
@@ -1286,11 +1286,11 @@ function previewMenu(e,source,project){
  d.querySelector('.preview-copy-menu')?.dismiss();
  const host=d.createElement('div');
  host.className='preview-copy-menu';host.setAttribute('role','menu');host.setAttribute('aria-label','미리보기 복사 형식');
- Object.assign(host.style,{position:'fixed',zIndex:40,background:'#fff',color:'#263141',padding:'5px',border:'1px solid #d9e2ef',borderRadius:'8px',boxShadow:'0 6px 22px #243f6033',minWidth:'165px',display:'grid'});
+ Object.assign(host.style,{position:'fixed',zIndex:40,background:'#fff',color:'#212120',padding:'4px',border:'1px solid #85827d',borderRadius:'4px',boxShadow:'0 4px 14px #00000025',minWidth:'165px',display:'grid'});
  for(const [t,label] of Object.entries(copyTypes)){
   const b=d.createElement('button');b.type='button';b.setAttribute('role','menuitemradio');
   b.setAttribute('aria-checked',String(copyFormat===t));b.setAttribute('aria-label',label+' 복사');b.textContent=(copyFormat===t?'✓  ':'　 ')+label+' 복사';
-  Object.assign(b.style,{textAlign:'left',padding:'8px',background:t===copyFormat?'#edf4ff':'#fff',color:'#263141',border:0,borderRadius:'4px',cursor:'pointer',font:'inherit'});
+  Object.assign(b.style,{textAlign:'left',padding:'8px',background:t===copyFormat?'#e6edf5':'#fff',color:'#212120',border:0,borderRadius:'4px',cursor:'pointer',font:'inherit'});
   b.onclick=()=>{close();setCopyFormat(t);copyPreview(t,source,project)};
   host.append(b);
  }
@@ -1328,7 +1328,7 @@ $('#popout').onclick=()=>{
  try{
   const w=window.open('','ScratchDrom_Preview','popup,width=1200,height=780');
   if(w){
-   const d=w.document;d.open();d.write('<!doctype html><html lang="ko"><meta charset="utf-8"><title>ScratchDrom 미리보기</title><style>html{height:100%}body{margin:0;background:#f3f6fb;overflow:hidden;font:13px system-ui}.surface{position:fixed;inset:0;overflow:hidden;cursor:grab;touch-action:none}#sheet{position:absolute;top:0;left:0;transform-origin:0 0;background:white;box-shadow:0 4px 14px #324b6a25;border-radius:7px;padding:12px}aside{position:fixed;right:10px;bottom:10px;color:#243c5a;background:white;padding:6px 8px;border-radius:5px;pointer-events:none}</style><div class="surface"><div id="sheet"></div></div><aside id="popout-copy-status" role="status">Ctrl+휠로 확대·축소 · 드래그로 이동 · 우클릭으로 복사 형식 선택</aside>');d.close();
+   const d=w.document;d.open();d.write('<!doctype html><html lang="ko"><meta charset="utf-8"><title>ScratchDrom 미리보기</title><style>html{height:100%}body{margin:0;background:#efeeec;color:#212120;overflow:hidden;font:13px system-ui}.surface{position:fixed;inset:0;overflow:hidden;cursor:grab;touch-action:none}#sheet{position:absolute;top:0;left:0;transform-origin:0 0;background:white;border:1px solid #85827d;border-radius:2px;padding:12px}aside{position:fixed;right:10px;bottom:10px;color:#54524f;background:white;border:1px solid #85827d;padding:6px 8px;border-radius:4px;pointer-events:none}</style><div class="surface"><div id="sheet"></div></div><aside id="popout-copy-status" role="status">Ctrl+휠로 확대·축소 · 드래그로 이동 · 우클릭으로 복사 형식 선택</aside>');d.close();
    mountPreview(d.querySelector('.surface'),d.querySelector('#sheet'),source,project);
    try{w.focus()}catch{}
    return;
