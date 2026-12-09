@@ -1,0 +1,46 @@
+name: ScratchDrom RHEL 8 x64
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'fluent/**'
+      - 'skills/scratchdrom/**'
+      - '.github/workflows/rhel8.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: sh fluent/linux/package.sh
+      - name: Verify the extracted ZIP on Rocky Linux 8
+        run: |
+          mkdir -p "$RUNNER_TEMP/scratchdrom"
+          unzip -q fluent/windows/out/ScratchDrom-*-RHEL8-x64.zip -d "$RUNNER_TEMP/scratchdrom"
+          docker run --rm --security-opt seccomp=unconfined --security-opt apparmor=unconfined \
+            -v "$RUNNER_TEMP/scratchdrom:/release:ro" -v "$PWD/fluent/linux/smoke.sh:/smoke.sh:ro" \
+            rockylinux:8 /bin/bash -ec '
+              dnf -qy --setopt=install_weak_deps=False install gtk3 nss alsa-lib mesa-libgbm \
+                libxkbcommon libXcomposite libXdamage libXrandr cups-libs dejavu-sans-fonts \
+                xorg-x11-server-Xvfb xorg-x11-xauth python3
+              home=$(mktemp -d)
+              chown nobody:nobody "$home"
+              runuser -u nobody -- env HOME="$home" /bin/sh /smoke.sh /release/ScratchDrom-*
+            '
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ScratchDrom-RHEL8-x64
+          path: fluent/windows/out/ScratchDrom-*-RHEL8-x64.zip
+          if-no-files-found: error
