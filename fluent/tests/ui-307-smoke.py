@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exercise the offline 3.0.7 editor with real Chromium pointer, keyboard and download events."""
+"""Exercise the offline 3.1 editor with real Chromium pointer, keyboard and download events."""
 import json
 import os
 from pathlib import Path
@@ -77,14 +77,19 @@ with TemporaryDirectory(prefix="sd307-gui-") as temporary, sync_playwright() as 
     print("PASS arrow below final signal without a phantom lane")
 
     lane_pitch = box(row(2))["y"] - box(row(1))["y"]
-    slider = page.locator('[data-gap-row="0"]')
-    slider.focus()
-    slider.press("End")
+    def gap(pt):
+        page.locator('[data-gap-edit="0"]').click()
+        page.locator('[data-gap-row="0"]').fill(str(pt))
+        page.locator('[data-gap-apply]').click()
+
+    gap(0)
+    assert save()["lanes"][0]["gapAfterPt"] == 0
+    gap(72)
     st = save()
     assert st["lanes"][0]["gapAfterPt"] == 72 and "gapAfterPt" not in st["lanes"][1], st
     assert abs(box('[data-gap-track="0"]')["height"] - 96) < 1
     assert box(row(2))["y"] - box(row(1))["y"] == lane_pitch
-    print("PASS independent pt gap via keyboard slider, including unchanged adjacent pitch")
+    print("PASS reopening zero pt and local gap without affecting adjacent pitch")
 
     tool("text")
     page.mouse.click(*xy('[data-gap-track="0"]', 4.375, .26))
@@ -107,16 +112,24 @@ with TemporaryDirectory(prefix="sd307-gui-") as temporary, sync_playwright() as 
     assert page.locator('#WaveDrom_Display_0 svg.WaveDrom tspan', has_text="X").count()
     print("PASS text in gap, Enter newline, Ctrl+Enter applies, preview renders both lines")
 
-    page.locator('[data-group-row="0"]').click()
-    page.locator('[data-group-action="1"]').click()
-    expect(page.locator(".group-rail.grouped")).to_have_count(2)
-    page.locator('[data-group-row="1"]').click()
-    page.locator("[data-group-name]").fill("Read\npaths")
-    page.locator('[data-group-action="rename"]').click()
+    page.locator('#group-tool').click()
+    page.locator('[data-lane-index="0"]').click()
+    page.locator('[data-lane-index="1"]').click()
+    expect(page.locator('[data-group-first]')).to_have_value("0")
+    expect(page.locator('[data-group-last]')).to_have_value("1")
+    page.locator('[data-group-name]').fill("Read\npaths")
+    page.locator('[data-group-action="create"]').click()
+    card = page.locator('[data-group-card]')
+    expect(card).to_have_count(1)
+    assert card.evaluate("(e) => !e.closest('.lane')")
     st = save()
     assert st["lanes"][0]["group"] == st["lanes"][1]["group"] and st["lanes"][1]["group"]["name"] == "Read\npaths", st
     assert not st["lanes"][2].get("group"), st
-    print("PASS adjacent row group and multiline group name")
+    card.click()
+    page.locator('[data-group-name]').fill("Renamed")
+    page.locator('[data-group-action="rename"]').click()
+    assert save()["lanes"][0]["group"]["name"] == "Renamed"
+    print("PASS explicit row range, independently displayed group card, multiline group and rename")
 
     page.locator('.block[data-item="clock"]').click(button="right")
     swatch = page.locator('#format-popover [data-opt="border"][aria-label="빨강"]')

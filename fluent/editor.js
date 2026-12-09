@@ -1,7 +1,7 @@
 (() => {
 'use strict';
 const $ = s => document.querySelector(s), NS='http://www.w3.org/2000/svg';
-const board=$('#board'), scroller=$('#scroller'), pop=$('#popover'), rail=$('#rail'), trash=$('#drop-trash'), tile=$('#drag-tile'), format=$('#format-popover');
+const board=$('#board'), scroller=$('#scroller'), pop=$('#popover'), rail=$('#rail'), trash=$('#drop-trash'), tile=$('#drag-tile'), format=$('#format-popover'), lanePanel=$('#lane-panel');
 const copy=x=>structuredClone(x), esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const limit=(v,a,b)=>Math.max(a,Math.min(b,v)), valid=(x,a,b,f)=>Number.isFinite(+x)?limit(+x,a,b):f, R=54;
 const kinds={clock:['클럭','M2 17H5V6H11V17H17V6H22'],signal:['신호','M2 17H7V7H15V17H22'],bus:['데이터 버스','M1 12L5 6H18L23 12L18 18H5Z M8 12H16'],special:['특수 신호','M3 6L14 17M14 6L3 17M17 15H22'],pwl:["PWL 신호",'M2 17H6L11 6H16L22 15'],text:['텍스트 상자','M2 4H22V20H2Z M7 8H17M12 8V17M10 17H14'],arrow:['화살표','M3 18H10Q16 18 16 11V5M12 9L16 5L20 9']};
@@ -35,7 +35,7 @@ function rememberTool(kind,item){
 function add(kind,start,len,props={}){return {...defaults(kind),id:id(),start,len,...props}}
 function lane(name,blocks=[]){return {id:id(),name,blocks}}
 function blank(){return {name:'제목 없는 타이밍도',cycles:12,lanes:[lane('Signal 1')],arrows:[]}}
-function reset(v){clearRowDrag();gapDraft=null;for(const k of Object.keys(toolDefaults))delete toolDefaults[k];st=v;syncAnchors();cols=Math.max(32,v.cycles+16);rows=Math.max(24,v.lanes.length+12);scroller.scrollLeft=scroller.scrollTop=0;history=[];future=[];selected=range=gesture=arrowStart=null;close();render()}
+function reset(v){clearRowDrag();for(const k of Object.keys(toolDefaults))delete toolDefaults[k];st=v;syncAnchors();cols=Math.max(32,v.cycles+16);rows=Math.max(24,v.lanes.length+12);scroller.scrollLeft=scroller.scrollTop=0;history=[];future=[];selected=range=gesture=arrowStart=null;close();render()}
 function row(i){while(st.lanes.length<=i)st.lanes.push(lane('Signal '+(st.lanes.length+1)));return st.lanes[i]}
 function remember(){history.push(copy(st));if(history.length>50)history.shift();future=[]}
 function change(fn){remember();fn();syncAnchors();render()}
@@ -63,7 +63,7 @@ function blockHTML(b,px){
  const width=b.len*px, name=title(b)+' · '+pos(b)+' T';
  return '<button class="block'+(width<30?' short':'')+'" aria-pressed="'+(selected===b.id)+'" data-item="'+b.id+'" data-kind="'+b.kind+'" style="left:'+(pos(b)*px)+'px;width:'+width+'px'+(b.kind==='bus'?';--bus:'+busPaint(b):'')+(hexColor(b.border)?';border-color:'+b.border:'')+'" title="'+esc(name)+'" aria-label="'+esc(name)+'">'+blockFace(b)+'<span class="grip" data-edge="left" aria-hidden="true"></span><span class="grip" data-edge="right" aria-hidden="true"></span></button>';
 }
-function close(redraw=true){format.hidden=true;repeat=false;tool=null;options=null;arrowStart=arrowHover=hover=null;pop.hidden=true;drawPlacement();document.querySelectorAll('[data-tool]').forEach(b=>b.setAttribute('aria-pressed','false'));if(redraw)drawOverlay()}
+function close(redraw=true){closeLanePanel();format.hidden=true;repeat=false;tool=null;options=null;arrowStart=arrowHover=hover=null;pop.hidden=true;drawPlacement();document.querySelectorAll('[data-tool]').forEach(b=>b.setAttribute('aria-pressed','false'));if(redraw)drawOverlay()}
 const inp=(k,v,t='text',more='')=>'<input data-opt="'+k+'" type="'+t+'" '+(t==='checkbox'?(v?'checked':''):'value="'+esc(v)+'"')+' '+more+'>';
 const optText=(k,v,placeholder='')=>'<textarea data-opt="'+k+'" rows="2" maxlength="120" placeholder="'+esc(placeholder)+'">'+ '\n'+esc(v??'')+'</textarea>';
 const opts=(k,v,items)=>'<select data-opt="'+k+'">'+items.map(([x,n])=>'<option value="'+esc(x)+'" '+(String(x)===String(v)?'selected':'')+'>'+esc(n)+'</option>').join('')+'</select>';
@@ -91,6 +91,8 @@ function closeFormat(restore=false){
  if(restore)board.focus({preventScroll:true});
 }
 board.oncontextmenu=e=>{
+ const rowName=e.target.closest('[data-lane-index]'),gap=e.target.closest('.row-gap')?.querySelector('[data-gap-edit]');
+ if(rowName||gap){e.preventDefault();showLaneMenu(+(rowName?.dataset.laneIndex??gap.dataset.gapEdit));return}
  const item=getItem(e.target.closest('[data-item]')?.dataset.item);
  if(!item)return;
  e.preventDefault();inlineInput?.blur();close();selected=range=null;board.querySelectorAll('.block[aria-pressed=true]').forEach(b=>b.setAttribute('aria-pressed','false'));drawOverlay();
@@ -279,9 +281,9 @@ function rulerTicks(left){
  return Array.from({length:last-first+1},(_,j)=>{const i=first+j;return '<span style="left:'+i*px+'px">'+i+'</span>'}).join('');
 }
 const TOP_BAND=27;
-let layout=[],gapDraft=null;
+let layout=[];
 const fallbackGap=()=>st.display?.gapPt??7.5;
-const rowGap=i=>i+1<st.lanes.length?(gapDraft?.i===i?gapDraft.pt:st.lanes[i]?.gapAfterPt??fallbackGap()):0;
+const rowGap=i=>i+1<st.lanes.length?(st.lanes[i]?.gapAfterPt??fallbackGap()):0;
 function makeLayout(){
  let top=TOP_BAND;
  layout=Array.from({length:rows},(_,i)=>{
@@ -303,16 +305,23 @@ function positionOnLane(y){
  const i=existingAt(y);
  return {i,offset:+((y-layout[i].center)/R).toFixed(4)};
 }
-function rowGroupMarkup(l,i){
- if(!l)return '';
- const gid=l.group?.id,start=!gid||st.lanes[i-1]?.group?.id!==gid,stop=!gid||st.lanes[i+1]?.group?.id!==gid;
- return '<span class="group-rail'+(gid?' grouped':'')+(start?' group-top':'')+(stop?' group-bottom':'')+'" style="--gap:'+rowGap(i)*4/3+'px"><button type="button" data-group-row="'+i+'" aria-label="신호 그룹" title="'+esc(l.group?.name||'신호 그룹')+'">'+(gid?'·':'{')+'</button>'+(gid&&start?'<span class="group-title">'+esc(l.group.name)+'</span>':'')+'</span>';
+function groupMarkup(){
+ let out='';
+ for(let first=0;first<st.lanes.length;){
+  const group=st.lanes[first].group;
+  if(!group){first++;continue}
+  let last=first;
+  while(st.lanes[last+1]?.group?.id===group.id)last++;
+  const top=layout[first].top, height=layout[last].bottom-top;
+  out+='<div class="group-band" style="--group-top:'+top+'px;--group-height:'+height+'px"><button type="button" class="group-card" data-group-card="'+group.id+'" aria-label="신호 그룹: '+esc(group.name)+'" title="'+esc(group.name)+'"><span>'+esc(group.name)+'</span></button></div>';
+  first=last+1;
+ }
+ return out;
 }
 function gapMarkup(l,i){
  if(!l||i+1>=st.lanes.length)return '';
- const pt=rowGap(i);
- const control='<label class="row-gap-control" title="'+(i+1)+'번째 행 아래 간격 · '+pt+' pt"><input type="range" data-gap-row="'+i+'" aria-label="'+(i+1)+'번째 행 아래 간격 (pt)" min="0" max="72" step="0.5" value="'+pt+'"><output>'+pt+' pt</output></label>';
- return '<div class="row-gap" style="--gap:'+pt*4/3+'px"><div class="name">'+control+'</div><div class="track gap-track" data-gap-track="'+i+'"></div></div>';
+ const pt=rowGap(i),label=(i+1)+'번째 행 아래 간격 설정';
+ return '<div class="row-gap" style="--gap:'+pt*4/3+'px"><div class="name">'+'<button type="button" class="gap-target" data-gap-edit="'+i+'" aria-label="'+label+'" title="'+label+'">···</button>'+'</div><div class="track gap-track" data-gap-track="'+i+'"></div></div>';
 }
 function renderGrid(){
  cols=Math.min(MAX_T,Math.max(cols,st.cycles+8,Math.ceil(scroller.clientWidth/zoom())+1));
@@ -329,9 +338,9 @@ function renderGrid(){
     '<div class="diff-names">'+pair.map((v,k)=>'<button type="button" data-diff-row="'+i+'" data-diff-side="'+k+'" aria-label="'+(k?'아래':'위')+' 차동 신호 이름: '+esc(v)+'" title="'+esc(v)+' · 더블클릭해 편집">'+esc(v)+'</button>').join('')+'</div>':
     '<textarea rows="1" class="row-name" aria-label="신호 이름" data-row="'+i+'" maxlength="48" style="--name-lines:'+Math.min(3,name.split('\n').length)+'">'+esc(name)+'</textarea>';
    const grip=l&&st.lanes.length>1?'<button type="button" class="row-grip" data-reorder="'+i+'" aria-label="'+esc(name)+' 순서 이동" title="드래그 또는 ↑↓로 신호 행 이동">'+sim('M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01')+'</button>':'';
-   return '<div class="lane'+(l?'':' spare')+'"><div class="name">'+rowGroupMarkup(l,i)+grip+caption+(l&&st.lanes.length>1?'<button data-remove="'+l.id+'" aria-label="신호 행 삭제" title="신호 행 삭제">×</button>':'')+'</div><div class="track" data-row-track="'+i+'">'+(l?.blocks||[]).filter(b=>!isOverlay(b)).map(b=>blockHTML(b,px)).join('')+'</div></div>'+gapMarkup(l,i);
- }).join('')+'<svg id="notes-back" xmlns="'+NS+'" width="'+(px*cols)+'" height="'+(layout.at(-1).bottom)+'"></svg><svg id="notes" xmlns="'+NS+'" width="'+(px*cols)+'" height="'+(layout.at(-1).bottom)+'"></svg><div id="selection"></div><div id="placement" hidden></div><div id="row-drop-line" hidden></div>';
- scroller.scrollLeft=left;scroller.scrollTop=top;drawOverlay();drawPlacement();
+   return '<div class="lane'+(l?'':' spare')+'"><div class="name"'+(l?' data-lane-index="'+i+'"':'')+'>'+grip+caption+(l&&st.lanes.length>1?'<button type="button" data-remove="'+l.id+'" aria-label="신호 행 삭제" title="신호 행 삭제">×</button>':'')+'</div><div class="track" data-row-track="'+i+'">'+(l?.blocks||[]).filter(b=>!isOverlay(b)).map(b=>blockHTML(b,px)).join('')+'</div></div>'+gapMarkup(l,i);
+ }).join('')+groupMarkup()+'<svg id="notes-back" xmlns="'+NS+'" width="'+(px*cols)+'" height="'+(layout.at(-1).bottom)+'"></svg><svg id="notes" xmlns="'+NS+'" width="'+(px*cols)+'" height="'+(layout.at(-1).bottom)+'"></svg><div id="selection"></div><div id="placement" hidden></div><div id="row-drop-line" hidden></div>';
+ scroller.scrollLeft=left;scroller.scrollTop=top;paintGroupPick();drawOverlay();drawPlacement();
 }
 function render(){
  renderGrid();
@@ -594,6 +603,7 @@ window.addEventListener('pointerdown',e=>{
 },true);
 board.addEventListener('pointerdown',e=>{
  if(e.button!==0||rowDrag)return;
+ if(groupPick&&e.target.closest('[data-lane-index]')){e.preventDefault();return}
  const grip=e.target.closest('[data-reorder]');
  if(grip){
   const from=+grip.dataset.reorder,key=st.lanes[from].id;
@@ -788,74 +798,109 @@ board.ondblclick=e=>{
 };
 
 board.onchange=e=>{const k=e.target.dataset.row;if(e.target.matches('input[data-row],textarea[data-row]')&&k!=null)change(()=>row(+k).name=e.target.value.trim().slice(0,48)||'Signal '+(+k+1))};
-board.onclick=e=>{const k=e.target.dataset.remove;if(!k||st.lanes.length<2)return;change(()=>{st.lanes=st.lanes.filter(l=>l.id!==k);st.arrows=st.arrows.filter(a=>a.a.lane!==k&&a.b.lane!==k);range=null;selected=null})};
-function closeGroupMenu(){board.querySelector('.row-group-menu')?.remove()}
-function groupWith(i,j){
- const a=st.lanes[i],b=st.lanes[j];if(!a||!b)return;
- if(a.group&&a.group.id===b.group?.id)return;
- const previous=a.group?.id;
- const group=b.group||a.group||{id:id(),name:'그룹'};
- change(()=>{
-  for(const l of st.lanes)if(l===a||l===b||(previous&&l.group?.id===previous))l.group={...group};
- });
- board.querySelector('[data-group-row="'+i+'"]')?.focus({preventScroll:true});
+board.onclick=e=>{if(groupPick)return;const k=e.target.dataset.remove;if(!k||st.lanes.length<2)return;change(()=>{st.lanes=st.lanes.filter(l=>l.id!==k);st.arrows=st.arrows.filter(a=>a.a.lane!==k&&a.b.lane!==k);range=null;selected=null})};
+let groupPick=null;
+const groupButton=$('#group-tool');
+function paintGroupPick(){
+ board.classList.toggle('group-picking',!!groupPick);
+ for(const label of board.querySelectorAll('[data-lane-index]')){
+  const i=+label.dataset.laneIndex;
+  const a=groupPick?.first,b=groupPick?.last??a;
+  label.closest('.lane').classList.toggle('group-pick',a!=null&&i>=Math.min(a,b)&&i<=Math.max(a,b));
+ }
 }
-board.addEventListener('input',e=>{
- if(!e.target.matches('[data-gap-row]'))return;
- const slider=e.target,i=+slider.dataset.gapRow,pt=+slider.value;
- gapDraft={i,pt};makeLayout();
- slider.nextElementSibling.value=pt+' pt';
- slider.closest('.row-gap').style.setProperty('--gap',pt*4/3+'px');
- board.querySelector('[data-group-row="'+i+'"]')?.parentElement.style.setProperty('--gap',pt*4/3+'px');
- for(const notes of board.querySelectorAll('#notes,#notes-back'))notes.setAttribute('height',layout.at(-1).bottom);
- drawOverlay();drawPlacement();
-
+function closeLanePanel(restore=false){
+ if(lanePanel.hidden)return;
+ lanePanel.hidden=true;groupPick=null;groupButton.setAttribute('aria-pressed','false');paintGroupPick();
+ if(restore)groupButton.focus({preventScroll:true});
+}
+function openLanePanel(title,body,picking=false){
+ lanePanel.classList.toggle('choose',picking);
+ lanePanel.innerHTML='<header><h2>'+esc(title)+'</h2><button type="button" data-lane-close aria-label="닫기">×</button></header>'+body;
+ lanePanel.hidden=false;
+}
+function showGroupCreator(){
+ if(groupPick){closeLanePanel(true);return}
+ const scope=range?{first:range.c,last:Math.min(st.lanes.length-1,range.d)}:null;
+ close();selected=range=null;drawOverlay();
+ if(st.lanes.length<2){status('신호를 두 행 이상 배치한 뒤 그룹을 만들 수 있습니다.');return}
+ groupPick=scope&&scope.first<scope.last?scope:{first:null,last:null};
+ const items=[['','선택'],...st.lanes.map((l,i)=>[i,(i+1)+' · '+l.name.replace(/\n/g,' ')])];
+ const makeSelect=(key,value)=>'<select data-group-'+key+'>'+items.map(([i,name])=>'<option value="'+i+'" '+(i===value?'selected':'')+'>'+esc(name)+'</option>').join('')+'</select>';
+ openLanePanel('신호 그룹 만들기','<p class="tip">왼쪽 신호 이름에서 첫 행과 마지막 행을 클릭하세요.</p><label>첫 행'+makeSelect('first',groupPick.first??'')+'</label><label>마지막 행'+makeSelect('last',groupPick.last??'')+'</label><label>그룹 이름<textarea data-group-name rows="2" maxlength="48" placeholder="예: 읽기 경로"></textarea></label><button type="button" class="primary" data-group-action="create">그룹 만들기</button>',true);
+ groupButton.setAttribute('aria-pressed','true');updateGroupPick();
+ lanePanel.querySelector('[data-group-first]').focus({preventScroll:true});
+}
+function updateGroupPick(){
+ const {first,last}=groupPick;
+ lanePanel.querySelector('[data-group-first]').value=first??'';
+ lanePanel.querySelector('[data-group-last]').value=last??'';
+ lanePanel.querySelector('[data-group-action="create"]').disabled=first==null||last==null||first===last;
+ paintGroupPick();
+}
+function showGroupCard(groupId){
+ const group=st.lanes.find(l=>l.group?.id===groupId)?.group;
+ if(!group)return;close();
+ openLanePanel('신호 그룹','<label>그룹 이름<textarea data-group-name rows="2" maxlength="48">'+esc(group.name)+'</textarea></label><div class="lane-panel-actions"><button type="button" data-group-action="ungroup">그룹 해제</button><button type="button" class="primary" data-group-action="rename">이름 적용</button></div>');
+ lanePanel.dataset.groupId=groupId;lanePanel.querySelector('[data-group-name]').focus({preventScroll:true});
+}
+function showLaneMenu(i,spacing=false){
+ const l=st.lanes[i];if(!l)return;
+ close();
+ if(spacing){
+  if(i+1>=st.lanes.length)return;
+  openLanePanel('이 행 아래 간격','<p class="tip">'+esc(l.name)+' → '+esc(st.lanes[i+1].name)+'</p><label>간격 (pt)<input data-gap-row="'+i+'" type="number" min="0" max="72" step="0.5" value="'+rowGap(i)+'"></label><div class="lane-panel-actions"><button type="button" data-gap-default>기본값</button><button type="button" class="primary" data-gap-apply>적용</button></div>');
+  lanePanel.querySelector('[data-gap-row]').focus({preventScroll:true});
+ }else{
+  openLanePanel('신호 행','<p class="tip">'+esc(l.name)+'</p><div class="lane-panel-actions">'+(i+1<st.lanes.length?'<button type="button" data-gap-edit="'+i+'">이 행 아래 간격</button>':'')+(l.group?'<button type="button" data-group-action="remove">이 행만 그룹에서 빼기</button>':'')+'</div>');
+  lanePanel.dataset.laneId=l.id;lanePanel.querySelector('[data-gap-edit],[data-group-action],[data-lane-close]').focus({preventScroll:true});
+ }
+}
+groupButton.onclick=showGroupCreator;
+board.addEventListener('click',e=>{
+ const row=e.target.closest('[data-lane-index]'),card=e.target.closest('[data-group-card]'),gap=e.target.closest('[data-gap-edit]');
+ if(groupPick&&row){const i=+row.dataset.laneIndex;
+  if(groupPick.first==null||groupPick.last!=null)groupPick={first:i,last:null};
+  else groupPick.last=i;
+  updateGroupPick();return;
+ }
+ if(card)showGroupCard(card.dataset.groupCard);
+ if(gap)showLaneMenu(+gap.dataset.gapEdit,true);
 });
-board.addEventListener('change',e=>{
- const target=e.target;
- if(!target.matches('[data-gap-row]'))return;
- const i=+target.dataset.gapRow,l=st.lanes[i];
- if(!l)return;
- const pt=limit(+target.value,0,72);gapDraft=null;
- if(l.gapAfterPt!==pt)change(()=>l.gapAfterPt=pt);else renderGrid();
- board.querySelector('[data-gap-row="'+i+'"]')?.focus({preventScroll:true});
+lanePanel.addEventListener('change',e=>{
+ if(!groupPick)return;
+ const endpoint=e.target.matches('[data-group-first]')?'first':e.target.matches('[data-group-last]')?'last':null;
+ if(endpoint){groupPick[endpoint]=e.target.value===''?null:+e.target.value;updateGroupPick()}
+});
+lanePanel.addEventListener('keydown',e=>{
+ if(e.key==='Enter'&&!e.isComposing&&e.target.matches('[data-gap-row]')){e.preventDefault();lanePanel.querySelector('[data-gap-apply]').click()}
+});
+lanePanel.addEventListener('click',e=>{
+ const node=e.target.closest('button');if(!node)return;
+ if(node.matches('[data-lane-close]')){closeLanePanel(true);return}
+ if(node.matches('[data-gap-edit]')){showLaneMenu(+node.dataset.gapEdit,true);return}
+ if(node.matches('[data-gap-apply],[data-gap-default]')){
+  const input=lanePanel.querySelector('[data-gap-row]'),l=st.lanes[+input.dataset.gapRow],value=input.valueAsNumber,reset=node.matches('[data-gap-default]');
+  if(!l||(!reset&&(!Number.isFinite(value)||!input.checkValidity()))){input.reportValidity();return}
+  closeLanePanel();change(()=>{if(reset)delete l.gapAfterPt;else l.gapAfterPt=value});return;
+ }
+ const action=node.dataset.groupAction;if(!action)return;
+ const name=lanePanel.querySelector('[data-group-name]')?.value.trim();
+ const groupId=lanePanel.dataset.groupId,laneId=lanePanel.dataset.laneId;
+ if(action==='create'&&groupPick?.first!=null&&groupPick.last!=null&&groupPick.first!==groupPick.last){
+  const {first,last}=groupPick,lo=Math.min(first,last),hi=Math.max(first,last),group={id:id(),name:name||'그룹'};
+  closeLanePanel();change(()=>{for(let i=lo;i<=hi;i++)st.lanes[i].group={...group}});status((hi-lo+1)+'개 신호 행을 그룹으로 묶었습니다.');return;
+ }
+ if(action==='rename'&&!name){lanePanel.querySelector('[data-group-name]').focus({preventScroll:true});return}
+ closeLanePanel();change(()=>{for(const l of st.lanes){
+  if(action==='remove'&&l.id===laneId)delete l.group;
+  if(action==='ungroup'&&l.group?.id===groupId)delete l.group;
+  if(action==='rename'&&l.group?.id===groupId)l.group.name=name;
+ }});
 });
 document.addEventListener('pointerdown',e=>{
- if(!e.target.closest('.row-group-menu,[data-group-row]'))closeGroupMenu();
+ if(!lanePanel.hidden&&!e.target.closest('#lane-panel,#group-tool,[data-group-card],[data-gap-edit]')&&!(groupPick&&e.target.closest('[data-lane-index]')))closeLanePanel();
 },true);
-board.addEventListener('keydown',e=>{
- if(e.key==='Escape'&&e.target.closest('.row-group-menu')){
-  e.stopPropagation();const btn=e.target.closest('.group-rail').querySelector('[data-group-row]');
-  closeGroupMenu();btn.focus({preventScroll:true});
- }
-});
-board.addEventListener('click',e=>{
- const btn=e.target.closest('[data-group-row]');
- if(btn){
-  const isOpen=!!btn.parentElement.querySelector('.row-group-menu');
-  closeGroupMenu();if(isOpen)return;
-  const i=+btn.dataset.groupRow,l=st.lanes[i];if(!l)return;
-  const menu=document.createElement('div');menu.className='row-group-menu';menu.dataset.groupIndex=i;
-  menu.innerHTML=(l.group?'<label>그룹 이름<textarea data-group-name rows="2" maxlength="48">'+esc(l.group.name)+'</textarea></label><button type="button" data-group-action="rename">이름 적용</button>':'')
-   +(i&&(st.lanes[i-1].group?.id!==l.group?.id||!l.group)?'<button type="button" data-group-action="-1">위 행과 묶기</button>':'')
-   +(i+1<st.lanes.length&&(st.lanes[i+1].group?.id!==l.group?.id||!l.group)?'<button type="button" data-group-action="1">아래 행과 묶기</button>':'')
-   +(l.group?'<button type="button" data-group-action="remove">이 행만 그룹에서 빼기</button>':'')
-   ||'<span>신호 행을 추가하면 묶을 수 있습니다.</span>';
-  btn.parentElement.append(menu);menu.querySelector('textarea,button')?.focus({preventScroll:true});return;
- }
- const action=e.target.closest('[data-group-action]');
- if(!action)return;
- const menu=action.closest('.row-group-menu'),i=+menu.dataset.groupIndex,l=st.lanes[i],v=action.dataset.groupAction;
- if(!l)return;
- if(v==='remove')change(()=>delete l.group);
- else if(v==='rename'){
-  const val=menu.querySelector('[data-group-name]').value.trim();
-  if(!val)return;
-  const gid=l.group.id;
-  change(()=>{for(const lane of st.lanes)if(lane.group?.id===gid)lane.group.name=val});
- }else{groupWith(i,i+(+v));return;}
- board.querySelector('[data-group-row="'+i+'"]')?.focus({preventScroll:true});
-});
 function selectedBlocks(){
  if(!range){const b=getItem(selected),l=b&&getBlockLane(b.id);return l?[{b,i:st.lanes.indexOf(l)}]:[]}
  return st.lanes.flatMap((l,i)=>i<range.c||i>range.d?[]:l.blocks.filter(b=>pos(b)<range.b&&end(b)>range.a).map(b=>({b,i})))
@@ -1118,8 +1163,10 @@ rail.addEventListener('pointerdown',e=>{
 });
 rail.onclick=e=>{if(ignorePaletteClick&&e.detail>0){ignorePaletteClick=false;return}const b=e.target.closest('[data-tool]');if(b){range=null;selected=null;drawOverlay();showTool(b.dataset.tool);status(b.getAttribute('aria-label')+' 도구 선택')}};
 window.addEventListener('keydown',e=>{
+ const laneIndex=e.target.closest?.('[data-lane-index]')?.dataset.laneIndex;
+ if(laneIndex!=null&&(e.key==='ContextMenu'||e.shiftKey&&e.key==='F10')){e.preventDefault();showLaneMenu(+laneIndex);return}
  if((e.key==='Enter'||e.key==='F2')&&e.target.matches?.('[data-diff-side]')){e.preventDefault();editDifferential(e.target);return}
- if(e.key==='Escape'){if(!format.hidden){e.preventDefault();closeFormat(true);return;}if(rowDrag){clearRowDrag();return}gesture=null;hideDrag();close();selected=range=null;drawOverlay();board.querySelectorAll('.block').forEach(b=>b.setAttribute('aria-pressed','false'));return}
+ if(e.key==='Escape'){if(!lanePanel.hidden){e.preventDefault();closeLanePanel(true);return}if(!format.hidden){e.preventDefault();closeFormat(true);return;}if(rowDrag){clearRowDrag();return}gesture=null;hideDrag();close();selected=range=null;drawOverlay();board.querySelectorAll('.block').forEach(b=>b.setAttribute('aria-pressed','false'));return}
  if(isSaveShortcut(e)){e.preventDefault();save();return}
  const grip=e.target.closest?.('[data-reorder]');
  if(grip&&!rowDrag&&!e.ctrlKey&&!e.metaKey&&['ArrowUp','ArrowDown'].includes(e.key)){

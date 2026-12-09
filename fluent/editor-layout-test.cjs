@@ -54,8 +54,9 @@ const run=async()=>{
  check(state.lanes.length===3,'Arrow to unused grid space created a phantom signal row.');
  check(state.arrows[1].b.lane==='three'&&state.arrows[1].b.offset>=.5,'Bottom endpoint did not stay below last row.');
 
- const gap=q('[data-gap-row="0"]');
- gap.value=54;gap.dispatchEvent(new Event('change',{bubbles:true}));
+ q('[data-gap-edit="0"]').click();
+ q('[data-gap-row="0"]').value=54;
+ q('[data-gap-apply]').click();
  state=await save();
  check(state.lanes[0].gapAfterPt===54&&state.lanes[1].gapAfterPt==null,'Adjusting a gap affected another row.');
  const gapTrack=q('[data-gap-track="0"]');
@@ -66,17 +67,19 @@ const run=async()=>{
  check(state.lanes.length===3&&state.lanes[0].blocks.find(b=>b.kind==='text')?.offset>.5,'No editable text object was placed in the lane gap.');
  check([...all('#notes [data-item]')].some(el=>el.dataset.kind==='text'),'Placed text not in editing overlay.');
 
- q('[data-group-row="0"]').click();q('[data-group-action="1"]').click();
- check(all('.group-rail.grouped').length===2,'Grouping did not render the row brace for both rows.');
- q('[data-group-row="1"]').click();
- q('[data-group-name]').value='Read\npaths';q('[data-group-action="rename"]').click();
+ q('#group-tool').click();
+ for(const [key,value] of [['first',0],['last',1]]){const field=q('[data-group-'+key+']');field.value=value;field.dispatchEvent(new Event('change',{bubbles:true}));}
+ q('[data-group-name]').value='Read\npaths';q('[data-group-action="create"]').click();
  state=await save();
- check(state.lanes[0].group.name==='Read\npaths'&&state.lanes[1].group.name===state.lanes[0].group.name,'Group rename did not stay consistent.');
- q('[data-group-row="1"]').click();q('[data-group-action="remove"]').click();
+ check(state.lanes[0].group.name==='Read\npaths'&&state.lanes[1].group.name===state.lanes[0].group.name,'Group name or range was not saved.');
+ check(all('[data-group-card]').length===1,'Two lanes should share one card.');
+ check(!q('[data-group-card]').closest('.lane'),'Group card must not be part of the first lane.');
+ q('[data-group-card]').click();q('[data-group-action="ungroup"]').click();
  state=await save();
- check(state.lanes[0].group&&!state.lanes[1].group,'Removing one lane changed local or adjacent group membership.');
+ check(!state.lanes[0].group&&!state.lanes[1].group,'Ungroup did not clear both lanes.');
  q('#undo').click();
- check(all('.group-rail.grouped').length===2,'Undo did not restore the row group.');
+ check(all('[data-group-card]').length===1,'Undo did not restore the group.');
+
 };
 try{
  const extra='<script type="application/json" id="starter-project">'+JSON.stringify(project)+'</script>'
