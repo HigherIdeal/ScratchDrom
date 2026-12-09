@@ -1,0 +1,159 @@
+{
+  "format": "ScratchDrom",
+  "version": 1,
+  "project": {
+    "name": "Clock, data and timing annotations",
+    "cycles": 12,
+    "lanes": [
+      {
+        "id": "ck",
+        "name": "CK",
+        "differentialNames": [
+          "CK_t",
+          "CK_c"
+        ],
+        "blocks": [
+          {
+            "id": "diff",
+            "kind": "clock",
+            "value": "",
+            "start": 0,
+            "len": 12,
+            "phase": 0,
+            "freq": 1,
+            "clockShape": "slew",
+            "differential": true,
+            "duty": 50,
+            "negative": false,
+            "dash": "c",
+            "edge": false,
+            "border": "#24374e"
+          },
+          {
+            "id": "setup-note",
+            "kind": "text",
+            "value": "Setup / hold\nwindows",
+            "start": 2.75,
+            "phase": 0,
+            "len": 2.75,
+            "offset": 1.04,
+            "fill": "#eef4fe",
+            "border": "#4c739e"
+          }
+        ],
+        "gapAfterPt": 35,
+        "group": {
+          "id": "timing",
+          "name": "Timing\ninputs"
+        }
+      },
+      {
+        "id": "data",
+        "name": "DQ\nData bus",
+        "blocks": [
+          {
+            "id": "b0",
+            "kind": "bus",
+            "start": 0,
+            "len": 4,
+            "phase": 0,
+            "value": "D0\nValid",
+            "color": 5,
+            "border": "#2f5e8b"
+          },
+          {
+            "id": "b1",
+            "kind": "bus",
+            "start": 4,
+            "len": 4,
+            "phase": 0,
+            "value": "D1\nValid",
+            "color": 6,
+            "border": "#2d7483"
+          },
+          {
+            "id": "b2",
+            "kind": "bus",
+            "start": 8,
+            "len": 4,
+            "phase": 0,
+            "value": "D2\nValid",
+            "color": 7,
+            "border": "#2d734a"
+          }
+        ],
+        "gapAfterPt": 17,
+        "group": {
+          "id": "timing",
+          "name": "Timing\ninputs"
+        }
+      },
+      {
+        "id": "stb",
+        "name": "STB",
+        "blocks": [
+          {
+            "id": "z",
+            "kind": "special",
+            "start": 0,
+            "len": 4,
+            "phase": 0,
+            "value": "z"
+          },
+          {
+            "id": "high",
+            "kind": "signal",
+            "start": 4,
+            "len": 4,
+            "phase": 0,
+            "value": "1"
+          },
+          {
+            "id": "low",
+            "kind": "signal",
+            "start": 8,
+            "len": 4,
+            "phase": 0,
+            "value": "0"
+          }
+        ]
+      }
+    ],
+    "arrows": [
+      {
+        "id": "clock-note",
+        "a": {
+          "lane": "ck",
+          "time": 1,
+          "offset": -0.92
+        },
+        "b": {
+          "lane": "ck",
+          "time": 2,
+          "offset": -0.92
+        },
+        "style": "measure",
+        "heads": "both",
+        "label": "1T",
+        "ink": "#355479"
+      },
+      {
+        "id": "data-window",
+        "a": {
+          "lane": "stb",
+          "time": 1,
+          "offset": 1
+        },
+        "b": {
+          "lane": "stb",
+          "time": 8,
+          "offset": 1
+        },
+        "style": "measure",
+        "heads": "both",
+        "label": "Data\nwindow",
+        "ink": "#355479"
+      }
+    ]
+  }
+}

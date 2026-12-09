@@ -95,6 +95,36 @@ async function test(call){
   const bus=page.slice(page.indexOf('NameU="bus empty-bus"'),page.indexOf('NameU="special bus-z"'));
   assert.match(bus,/<Text><cp IX="0"\/><pp IX="0"\/><\/Text>/,'Empty bus has an editable label');
   assert.match(page,/2\.25 T/);
+  // Extended layout and CR/LF-safe native text remain a lossless round trip.
+  make('layout.json',{protocol:1,ops:[
+    {op:'row.put',id:'ck',name:'Clock\nReference',gapAfterPt:28,group:{id:'inputs',name:'Timing inputs'}},
+    {op:'row.put',id:'fast',gapAfterPt:11,group:{id:'inputs',name:'Timing inputs'},differentialNames:['CK_t','CK_c']},
+    {op:'block.put',id:'clk8',differential:true,border:'#73309a'},
+    {op:'block.put',id:'data',value:'D0\nREADY'},
+    {op:'block.put',id:'note',row:'fast',kind:'text',start:1,end:3,offset:1.1,value:'Setup\nHold',border:'#107c41'},
+    {op:'arrow.put',id:'bounds',a:{row:'ck',time:0,offset:-.9},b:{row:'dq',time:3,offset:1.1},label:'Above\nBelow'}
+  ]});
+  const layout=await run(0,'apply','--project',result.path,'--request',at('layout.json'),'--out',at('layout-project.json'));
+  const checked=await run(0,'inspect','--project',layout.path);
+  assert.equal(checked.rows,3);
+  assert.equal(checked.project.project.lanes[0].gapAfterPt,28);
+  assert.equal(checked.project.project.lanes[1].group.id,'inputs');
+  assert.equal(checked.project.project.lanes[0].name,'Clock\nReference');
+  assert.equal(checked.project.project.arrows[0].a.offset,-.9);
+  assert.equal(checked.project.project.arrows[0].b.offset,1.1);
+  assert.equal(checked.project.project.lanes[1].blocks.find(b=>b.id==='note').offset,1.1);
+  const layoutWave=await run(0,'export','--project',layout.path,'--out',at('layout.wave.json'));
+  const bundled=JSON.parse(readFileSync(layoutWave.path,'utf8'));
+  assert.equal(bundled.signal[0][0],'Timing inputs');
+  assert.equal(bundled.signal[0].length,3,'Two row lanes in one named group');
+  const layoutVisio=await run(0,'export','--project',layout.path,'--out',at('layout.vsdx'));
+  const layoutDrawing=visioXml(readFileSync(layoutVisio.path)).get('visio/pages/page1.xml');
+  for(const [first,second] of [['D0','READY'],['Setup','Hold'],['Above','Below']]){
+   assert(layoutDrawing.match(new RegExp('<Text[^>]*>(?:(?!</Text>)[\\s\\S])*?'+first+'(?:(?!</Text>)[\\s\\S])*?'+second+'(?:(?!</Text>)[\\s\\S])*?</Text>')),'Native multiline Visio label: '+first+'/'+second);
+  }
+  assert.match(layoutDrawing,/#73309a/i);
+  assert.match(layoutDrawing,/#107c41/i);
+
 
   assert.doesNotMatch(drawing,/NameU="Unplaced regions"/);
   const png=await run(0,'export','--project',at('styled.json'),'--out',at('demo.png'));

@@ -33,11 +33,11 @@ const schema = {
  request:{protocol:1,name:'optional ≤120-character title',end:'integer maximum/reference END in T; required for new projects',marks:'optional named times within [0,END], saved in the project; null removes a mark',ops:'ordered array; all edits validated before writing'},
  time:'Numbers in T, or a mark with optional shift e.g. READ+1/8T, END-0.25T. All rows share the axis. Export crops to actual diagram bounds like the GUI. Use an explicit X/Z/hold (= same value) to occupy empty time.',
  operations:{
-  'row.put':{required:['id'],options:['name','differentialNames','index (0-based)']},
+  'row.put':{required:['id'],options:['name','differentialNames','gapAfterPt (0–72 or null)','group ({id,name} or null)','index (0-based)']},
   'row.delete':{required:['id'],note:'also deletes arrows referencing the row or its blocks'},
-  'block.put':{required:['id','row, kind, start, end when inserting'],options:['phase (T, offsets both start/end)','border (#RRGGBB)', 'kind-specific fields below'],note:'IDs are stable; editing either end retains the other endpoint unless specified'},
+  'block.put':{required:['id','row, kind, start, end when inserting'],options:['phase (T, offsets both start/end)','border (#RRGGBB)', 'offset (−3..3 base row heights, text/PWL only)', 'kind-specific fields below'],note:'IDs are stable; editing either end retains the other endpoint unless specified'},
   'block.delete':{required:['id'],note:'requires deleting attached arrows first'},
-  'arrow.put':{required:['id','a and b when inserting'],options:{...arrowDefaults,index:'0-based arrow order'},endpoints:[{block:'block id',anchor:'left|right|top|bottom|center'},{row:'row id',time:'time',offset:'optional -0.5..0.5'}]},
+  'arrow.put':{required:['id','a and b when inserting'],options:{...arrowDefaults,index:'0-based arrow order'},endpoints:[{block:'block id',anchor:'left|right|top|bottom|center'},{row:'row id',time:'time',offset:'optional −3..3 base row heights, independent of added gaps'}]},
   'arrow.delete':{required:['id']},
   'display.set':{options:{fontPt:'6–24 or null to reset',gapPt:'0–36 or null to reset'}}
  },
@@ -125,10 +125,11 @@ function apply(p,r){
    if(o.op!=='display.set')need(isId(o.id),'Expected a stable id (letters, digits, hyphens).');
    switch(o.op){
     case 'row.put':{
-     fields(o,['op','id','name','differentialNames','index']);
+     fields(o,['op','id','name','differentialNames','gapAfterPt','group','index']);
      let l=row(o.id);
      if(!l){l={id:o.id,name:o.id,blocks:[]};p.lanes.push(l);}
-     Object.assign(l,values(o,['name','differentialNames']));
+     Object.assign(l,values(o,['name','differentialNames','gapAfterPt','group']));
+     for(const k of ['group','gapAfterPt'])if(l[k]==null)delete l[k];
      if(own(o,'index')){
       need(Number.isInteger(o.index)&&o.index>=0&&o.index<p.lanes.length,'Row index is out of range.');
       p.lanes.splice(p.lanes.indexOf(l),1);p.lanes.splice(o.index,0,l);
@@ -146,7 +147,7 @@ function apply(p,r){
      const [old,b]=locate(o.id),l=own(o,'row')?row(o.row):old,kind=o.kind??b?.kind;
      need(l,'Unknown or missing row: '+o.row);
      need(own(blockOptions,kind),'Unknown or missing block kind.');
-     const keys=[...Object.keys(blockOptions[kind]),...styleOpts];
+     const keys=[...Object.keys(blockOptions[kind]),...styleOpts,...(['pwl','text'].includes(kind)?['offset']:[])];
      fields(o,['op','id','row','kind','start','end',...keys]);
      const start=own(o,'start')?time(o.start,marks):b?.start;
      const stop=own(o,'end')?time(o.end,marks):b&&b.start+b.len;

@@ -98,6 +98,8 @@ globalThis.ScratchVisio=(()=>{
      cut||=n.hasAttribute('data-visio-cut');
      const id=n.getAttribute('data-item');
      if(id!=null)key=id;
+     const group=n.getAttribute('data-visio-group');
+     if(group!=null)key=Symbol('Signal group '+group);
      const unknown=n.getAttribute('data-visio-unknown');
      if(unknown!=null)key=Symbol('Unknown '+unknown);
      const m=()=>matrix(n);
@@ -122,8 +124,10 @@ globalThis.ScratchVisio=(()=>{
      if(n.parentElement?.id==='waves_0'&&tag==='rect')return; // the Visio page itself is white
      if(tag==='text'){
        if(!n.textContent)return;
+       const lines=[...n.querySelectorAll('tspan[data-line]')];
+       const caption=lines.length?lines.map(t=>t.textContent==='\u00a0'?'':t.textContent).join('\n'):n.textContent;
        const b=n.getBBox(),t=m(),s=view.getComputedStyle(n),pad=Math.max(1,b.width*.15);
-       put(key??Symbol('Text'),{text:n.hasAttribute('data-visio-empty')?'':n.textContent,box:bbox([xy(t,b.x-pad,b.y),xy(t,b.x+b.width+pad,b.y+b.height)]),
+       put(key??Symbol('Text'),{text:n.hasAttribute('data-visio-empty')?'':caption,box:bbox([xy(t,b.x-pad,b.y),xy(t,b.x+b.width+pad,b.y+b.height)]),
          ink:color(s.fill)||'#000000',font:parseFloat(s.fontSize),bold:+s.fontWeight>=600});
        return;
      }
@@ -202,7 +206,7 @@ globalThis.ScratchVisio=(()=>{
        if(o.text!=null){
          s+=cell('LinePattern',0)+cell('FillPattern',0)+['LeftMargin','RightMargin','TopMargin','BottomMargin'].map(k=>cell(k,0)).join('')+
           cell('VerticalAlign',1)+cell('TxtWidth',V(r-x))+cell('TxtHeight',V(b-y))+'<Section N="Character"><Row IX="0">'+cell('Size',V(o.font),'PT')+cell('Color',o.ink)+cell('Style',o.bold?1:0)+'</Row></Section>'+
-          '<Section N="Paragraph"><Row IX="0">'+cell('HorzAlign',1)+'</Row></Section><Text><cp IX="0"/><pp IX="0"/>'+xml(o.text)+'</Text>';
+          '<Section N="Paragraph"><Row IX="0">'+cell('HorzAlign',1)+'</Row></Section><Text><cp IX="0"/><pp IX="0"/>'+xml(o.text).replace(/\r\n?|\n/g,'&#10;')+'</Text>';
        }else{
          const fills=o.fills??(o.fill?o.points:[]),strokes=o.strokes??(o.ink?o.points:[]);
          s+=cell('LinePattern',strokes.length?(o.dash||1):0)+cell('LineColor',o.ink||'#000000')+cell('LineWeight',V(o.width),'PT')+

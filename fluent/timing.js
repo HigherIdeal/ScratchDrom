@@ -18,6 +18,7 @@
   const firstRatio=b=>b.negative?1-ratio(b):ratio(b);
   const styledClock=b=>b?.kind==='clock'&&(b.clockShape==='slew'||b.differential||b.dash==='t'||b.dash==='both');
   const instantZ=b=>b?.kind==='special'&&b.value==='z'&&b.zStyle==='step';
+  const borderPaint=b=>typeof b?.border==='string'&&/^#[a-f0-9]{6}$/i.test(b.border)?b.border:null;
   const customBus=b=>b?.kind==='bus'&&typeof b.fill==='string'&&/^#[a-f0-9]{6}$/i.test(b.fill)?b.fill:null;
   const outer=b=>b.kind==='pwl'||b.kind==='text';
   function differentialNames(lane){
@@ -91,17 +92,28 @@
     }
     return {name:waveName(lane),wave:wave.join(''),period:1/scale,...(data.length?{data}:{})};
   }
+  function runs(lanes){
+    const out=[];
+    for(let i=0;i<lanes.length;){
+      const group=lanes[i].group;
+      let j=i+1;
+      if(group?.id)while(j<lanes.length&&lanes[j].group?.id===group.id)j++;
+      out.push({group,first:i,last:j-1});i=j;
+    }
+    return out;
+  }
   function waveJSON(state){
     const count=Math.max(1,Math.min(512,Math.ceil(num(state.cycles,12))));
     const lanes=state.lanes?.length?state.lanes:[{id:'blank',name:' ',blocks:[]}];
     const arrows=state.arrows||[];
     const needsResolution=lanes.some(l=>!justStock(l.blocks.filter(b=>!outer(b))))||
       arrows.some(a=>[a.a,a.b].some(p=>p&&!Number.isInteger(p.time)));
-    const extended=needsResolution||arrows.length||lanes.some(l=>l.blocks.some(outer));
+    const extended=needsResolution||arrows.length||lanes.some(l=>l.blocks.some(outer)||l.group||l.gapAfterPt!=null||l.blocks.some(b=>b.border));
     const scale=needsResolution?16:1;
     const signal=lanes.map(l=>needsResolution?coarseLane(l,count,scale):standardLane(l,count));
     const edge=stockArrows(signal,lanes,arrows,scale);
-    return {head:{tick:count===1?Math.ceil(state.origin||0)+' 1':Math.ceil(state.origin||0)},...(needsResolution?{config:{hscale:scale}}:{}),signal,...(edge.length?{edge}:{}),
+    const grouped=runs(lanes).map(({group,first,last})=>group?.id?[group.name,...signal.slice(first,last+1)]:signal[first]);
+    return {head:{tick:count===1?Math.ceil(state.origin||0)+' 1':Math.ceil(state.origin||0)},...(needsResolution?{config:{hscale:scale}}:{}),signal:grouped,...(edge.length?{edge}:{}),
       ...(extended?{scratchdrom:{version:1,cycles:count,lanes,arrows}}:{})};
   }
   function stockArrows(signal,lanes,arrows,scale){
@@ -149,6 +161,9 @@
   // A gap draws a break over the held level; it is not a new waveform level.
   const holdGap=(span,prior)=>({...span,value:prior?.value||'x'});
   const visioCap=w=>Math.min(6,Math.max(0,w)*.35);
+  const notes=()=>globalThis.ScratchNotes;
+  const lines=value=>notes()?.lines(value)||String(value??'').split(/\r\n?|\n/);
+  const multiline=(text,value,x,y,step)=>notes()?.multiline(text,value,x,y,step);
   function drawBusLabels(drawing,spans,tag=false){
     const doc=drawing.ownerDocument;
     const fontPx=44/3,byBus=new Map();
@@ -173,13 +188,16 @@
       const text=el(doc,'text',{x:center,y:10,'text-anchor':'middle','dominant-baseline':'central',style:'text-anchor:middle;dominant-baseline:central',...(tag&&!b.value?{'data-visio-empty':''}:{})},caption);
       if(tag)frame.setAttribute("data-item",b.id);
       frame.append(text);drawing.append(frame);
-      const est=[...caption].reduce((n,c)=>n+(/[MW@]/.test(c)?.92:/[A-Z]/.test(c)?.69:/[0-9]/.test(c)?.58:/[iIl/ .]/.test(c)?.35:c.codePointAt(0)>127?1:.56),0);
-      let size=fontPx;
+      const rows=lines(caption);
+      const est=Math.max(...rows.map(row=>[...row].reduce((n,c)=>n+(/[MW@]/.test(c)?.92:/[A-Z]/.test(c)?.69:/[0-9]/.test(c)?.58:/[iIl/ .]/.test(c)?.35:c.codePointAt(0)>127?1:.56),0)));
+      let size=Math.min(fontPx,19/(1.05*rows.length));
+      if(rows.length>1)text.style.fontSize=size+'px';
       for(let attempt=0;attempt<4;attempt++){
+        if(rows.length>1)multiline(text,caption,center,10,size*1.05);
         let box;try{box=text.getBBox?.()}catch{}
         const width=box?.width>0?box.width:text.getComputedTextLength?.()||est*size;
         if(width<=inner+.01){
-          if(box?.width>0)text.setAttribute('x',center+(center-box.x-box.width/2));
+          if(box?.width>0){const x=center+(center-box.x-box.width/2);if(rows.length>1)multiline(text,caption,x,10,size*1.05);else text.setAttribute('x',x);}
           break;
         }
         size=Math.max(.1,size*inner/width*.98);text.style.fontSize=size+'px';
@@ -244,7 +262,8 @@
       for(let offset=0;offset<w-EPS;offset+=BRICK)clip(p,id,x+offset,Math.min(BRICK,w-offset));
     }
     // Unplaced intervals are distinct shapes, even on the same signal row.
-    const paint=(b,start)=>tag?drawing.appendChild(el(doc,'g',b?{'data-item':b.id}:
+    const paint=(b,start)=>tag||borderPaint(b)?drawing.appendChild(el(doc,'g',b?
+      {'data-item':tag?b.id:null,'data-wave-border':borderPaint(b)}:
       {'data-visio-unknown':lane.id+' at '+Number(((origin||0)+start).toFixed(6))+'T'})):drawing;
     let previous=null;
     const styled=new Map();
@@ -339,6 +358,25 @@
       previous=s;
     }
     for(const [b,{pieces,fromUnknown}] of styled)drawStyledClock(svg,paint(b),b,pieces,fromUnknown);
+    const tint=(n,ink)=>{
+      if(['s1','s2','s3','s4'].some(c=>n.classList.contains(c)))n.style.stroke=ink;
+      else if(n.classList.contains('s6'))n.style.fill=ink;
+    };
+    for(const group of drawing.querySelectorAll('[data-wave-border]')){
+      const ink=group.getAttribute('data-wave-border');
+      for(const path of group.querySelectorAll('path'))tint(path,ink);
+      for(const ref of group.querySelectorAll('use')){
+        const id=(ref.getAttribute('href')||ref.getAttribute('xlink:href')||'').slice(1);
+        const key=id+'-border-'+ink.slice(1);
+        if(!refs.has(key)){
+          const clone=svg.querySelector('[id="'+id+'"]')?.cloneNode(true);
+          if(!clone)continue;
+          for(const path of clone.querySelectorAll('path'))tint(path,ink);
+          clone.id=key;svg.querySelector('defs').append(clone);refs.add(key);
+        }
+        ref.setAttribute('href','#'+key);ref.setAttributeNS(XLINK,'xlink:href','#'+key);
+      }
+    }
     drawBusLabels(drawing,spans,tag);
   }
   function straightenHighZ(svg){
@@ -359,55 +397,91 @@
     // Shorten the unknown hatches to stay inside the new taper.
     set('xmz',['M0 0H3L6 10H20','M0 20H3L6 10','M0 5L3.46 1.54','M0 10L4.61 5.39','M0 15L5.76 9.24','M0 20L4.28 15.72']);
   }
-  function signalLayout(svg,g,lanes,pairs,display){
-    if(!display)return {pitch:30,top:5};
-    const fontPt=Number.isFinite(display.fontPt)?Math.max(6,Math.min(24,display.fontPt)):null, fontPx=fontPt*4/3;
-    const pairOffset=fontPt==null?8:Math.max(8,(fontPx+1)/2);
-    const labelHeight=fontPt==null?(pairs.some(Boolean)?27:20):pairs.some(Boolean)?2*pairOffset+fontPx:fontPx;
-    const extra=Math.max(0,labelHeight-BRICK);
-    const gap=(Number.isFinite(display.gapPt)?Math.max(0,Math.min(36,display.gapPt)):7.5)*4/3;
-    const pitch=BRICK+extra+gap,top=(extra+gap)/2;
-    const deltaY=(pitch-30)*lanes.length;
-    let nameWidth=0;
-    lanes.forEach((lane,i)=>{
-      const y=top+i*pitch,group=g.querySelector('#wavelane_'+i+'_0');
-      group.setAttribute('transform',`translate(0,${y})`);
-      g.querySelector('#wavegap_'+i+'_0')?.setAttribute('transform',`translate(0,${y})`);
-      for(const label of group.querySelectorAll(':scope > text')){
-        if(fontPt!=null){
-          label.style.fontSize=fontPt+'pt';
-          label.style.dominantBaseline='central';
-          label.setAttribute('y',BRICK/2+(label.dataset.diffLabel?pairOffset*(label.dataset.diffLabel==='t'?-1:1):0));
-          let measured;try{measured=label.getComputedTextLength?.()}catch{}
-          nameWidth=Math.max(nameWidth,measured||[...label.textContent].reduce((w,c)=>w+(c.codePointAt(0)>127||/[MW]/.test(c)?1:/[il .]/.test(c)?.32:.66)*fontPx,0));
-        }
-      }
-    });
-    for(const line of g.querySelectorAll('#gmarks_0 line'))line.setAttribute('y2',lanes.length*pitch);
-    const [x,y]=g.getAttribute('transform').match(/-?[\d.]+/g).map(Number);
-    const deltaX=fontPt==null?0:Math.max(0,Math.ceil(nameWidth+16-x));
-    if(deltaX)g.setAttribute('transform',`translate(${x+deltaX},${y})`);
-    const width=+svg.getAttribute('width')+deltaX,height=+svg.getAttribute('height')+deltaY;
+  const estimateName=(row,px)=>[...row].reduce((w,c)=>w+(c.codePointAt(0)>127||/[MW]/.test(c)?1:/[il .]/.test(c)?.32:.66)*px,0);
+  function resize(svg,g,dx,dy,left=dx,top=0){
+    const width=+svg.getAttribute('width')+dx,height=+svg.getAttribute('height')+dy;
+    if(left||top){
+      const [x,y]=g.getAttribute('transform').match(/-?[\d.]+/g).map(Number);
+      g.setAttribute('transform',`translate(${x+left},${y+top})`);
+    }
     svg.setAttribute('width',width);svg.setAttribute('height',height);
     svg.setAttribute('viewBox',`0 0 ${width} ${height}`);
     const bg=svg.querySelector('#waves_0 > rect');
     if(bg){bg.setAttribute('width',width);bg.setAttribute('height',height);}
-    return {pitch,top};
+  }
+  function signalLayout(svg,g,lanes,pairs,display={}){
+    const fontPt=Number.isFinite(display.fontPt)?Math.max(6,Math.min(24,display.fontPt)):11, fontPx=fontPt*4/3;
+    const font=s=>lines(s).length;
+    const step=fontPx+1;
+    const gap=(Number.isFinite(display.gapPt)?Math.max(0,Math.min(36,display.gapPt)):7.5)*4/3;
+    const groups=runs(lanes).filter(({group})=>group?.id), names=lanes.map((lane,i)=>pairs[i]||[lane.name||' ']);
+    const heights=names.map(parts=>Math.max(BRICK,parts.reduce((h,s)=>h+font(s)*step,0)-1+(parts.length>1?2:0)));
+    const gapAfter=(lane,i)=>i<lanes.length-1&&lane.gapAfterPt!=null?Math.max(0,Math.min(72,num(lane.gapAfterPt)))*4/3:gap;
+    const yByIndex=[];let y=gap/2,nameWidth=0;
+    lanes.forEach((lane,i)=>{
+      const h=heights[i],drawY=y+(h-BRICK)/2,group=g.querySelector('#wavelane_'+i+'_0');
+      yByIndex.push(drawY+BRICK/2);
+      group.setAttribute('transform',`translate(0,${drawY})`);
+      g.querySelector('#wavegap_'+i+'_0')?.setAttribute('transform',`translate(0,${drawY})`);
+      let labelY=(BRICK-names[i].reduce((a,n)=>a+font(n)*step,0)-(pairs[i]?2:0))/2;
+      for(const [index,label] of [...group.querySelectorAll(':scope > text')].entries()){
+        const value=names[i][index],n=font(value);
+        label.style.fontSize=fontPt+'pt';label.style.dominantBaseline='central';
+        const center=labelY+n*step/2,x=+label.getAttribute('x');
+        if(!multiline(label,value,x,center,step)){label.textContent=value;label.setAttribute('y',center);}
+        labelY+=n*step+(pairs[i]?2:0);
+        let measured;try{measured=label.getBBox?.().width}catch{}
+        nameWidth=Math.max(nameWidth,measured||Math.max(...lines(value).map(r=>estimateName(r,fontPx))));
+      }
+      y+=h+gapAfter(lane,i);
+    });
+    const total=y-gap/2;
+    for(const line of g.querySelectorAll('#gmarks_0 line'))line.setAttribute('y2',total);
+    const x=+g.getAttribute('transform').match(/-?[\d.]+/g)[0];
+    const braceX=-Math.ceil(nameWidth)-19;
+    let groupWidth=0;
+    for(const {group,first,last} of groups){
+      const item=el(svg.ownerDocument,'g',{'data-visio-group':group.name});
+      const hi=yByIndex[first]-heights[first]/2,lo=yByIndex[last]+heights[last]/2,mid=(hi+lo)/2,m=4;
+      const d=`M${braceX+6} ${hi}Q${braceX} ${hi} ${braceX} ${hi+m}V${mid-m}Q${braceX} ${mid} ${braceX-6} ${mid}Q${braceX} ${mid} ${braceX} ${mid+m}V${lo-m}Q${braceX} ${lo} ${braceX+6} ${lo}`;
+      item.append(el(svg.ownerDocument,'path',{d,fill:'none',stroke:'#334155','stroke-width':1.15}));
+      const label=el(svg.ownerDocument,'text',{'text-anchor':'end',fill:'#243248',style:'font-size:'+fontPt+'pt;dominant-baseline:central'});
+      item.append(label);g.append(item);
+      const lx=braceX-11;
+      if(!multiline(label,group.name,lx,mid,step)){label.textContent=group.name;label.setAttribute('x',lx);label.setAttribute('y',mid);}
+      let w;try{w=label.getBBox?.().width}catch{}
+      groupWidth=Math.max(groupWidth,w||Math.max(...lines(group.name).map(r=>estimateName(r,fontPx))));
+    }
+    const extraLeft=Math.max(0,Math.ceil((groups.length?groupWidth-braceX+23:nameWidth+16)-x));
+    resize(svg,g,extraLeft,total-30*lanes.length);
+    return {pitch:BRICK+gap,yByIndex,heights};
+  }
+  function padAnnotations(svg,g){
+    const [x,y]=g.getAttribute('transform').match(/-?[\d.]+/g).map(Number);
+    const width=+svg.getAttribute('width'),height=+svg.getAttribute('height'),pad=5;
+    let left=0,right=0,top=0,bottom=0;
+    for(const item of g.querySelectorAll('[data-annotations] > g,[data-visio-group]')){
+      let box;try{box=item.getBBox?.()}catch{}
+      if(!box||!(box.width||box.height))continue;
+      left=Math.max(left,pad-x-box.x);right=Math.max(right,x+box.x+box.width+pad-width);
+      top=Math.max(top,pad-y-box.y);bottom=Math.max(bottom,y+box.y+box.height+pad-height);
+    }
+    if(left||right||top||bottom)resize(svg,g,Math.ceil(left)+Math.ceil(right),Math.ceil(top)+Math.ceil(bottom),Math.ceil(left),Math.ceil(top));
   }
   function render(mount,state,visio=false){
     const doc=mount.ownerDocument;
     const count=Math.max(1,Math.min(512,Math.ceil(num(state.cycles,12))));
     const lanes=state.lanes?.length?state.lanes:[{id:'blank',name:' ',blocks:[]}];
-    const flags=lanes.map(l=>!visio&&justStock(l.blocks.filter(b=>!outer(b)))&&!l.blocks.some(customBus));
+    const flags=lanes.map(l=>!visio&&justStock(l.blocks.filter(b=>!outer(b)))&&!l.blocks.some(b=>!outer(b)&&(customBus(b)||borderPaint(b))));
     const target=doc.createElement('div');
     const prefix=visio?'ScratchDrom_Visio_':'ScratchDrom_WaveDrom_';
     target.id=prefix+'0';
     mount.replaceChildren(target);
     const pairs=lanes.map(differentialNames);
-    const nameWidth=s=>[...s].reduce((a,c)=>a+(c.codePointAt(0)>127||/[WM]/.test(c)?1:/[il .]/.test(c)?.32:.66),0);
+    const widest=values=>values.flatMap(lines).reduce((a,b)=>estimateName(a,1)>estimateName(b,1)?a:b,' ');
     const data=lanes.map((l,i)=>{
       const signal=flags[i]?standardLane(l,count):{name:String(l.name||' '),wave:'x'+'.'.repeat(count-1)};
-      if(pairs[i])signal.name=pairs[i].reduce((a,b)=>nameWidth(a)>nameWidth(b)?a:b);
+      signal.name=widest(pairs[i]||[signal.name]);
       return signal;
     });
     window.WaveDrom.RenderWaveForm(0,{signal:data,head:{tick:count===1?'0 1':0}},prefix);
@@ -425,7 +499,7 @@
         if(original){
           const labels=pairs[i].map((name,k)=>{
             const label=original.cloneNode(false);label.setAttribute('data-diff-label',k?'c':'t');
-            label.setAttribute('y',k?18:2);label.style.fontSize='11px';label.style.dominantBaseline='central';
+            label.setAttribute('y',k?18:2);
             label.textContent=name;return label;
           });
           original.replaceWith(...labels);
@@ -441,10 +515,21 @@
     });
     const layout=signalLayout(svg,g,lanes,pairs,state.display);
     if(globalThis.ScratchNotes){
-      const rowY=i=>i*layout.pitch+layout.top+BRICK/2;
-      const yById=new Map(lanes.map((l,i)=>[String(l.id),rowY(i)]));
-      const geo={x:t=>num(t,NaN)*T,y:id=>yById.get(String(id))??(Number.isInteger(id)&&id>=0&&id<lanes.length?rowY(id):NaN),rowHeight:layout.pitch};
-      const back=globalThis.ScratchNotes.draw(g,state,geo,{preview:true,layer:'back'});
+      const rowY=i=>layout.yByIndex[i];
+      const laneIndex=new Map(lanes.map((l,i)=>[String(l.id),i]));
+      const indexOf=id=>laneIndex.get(String(id))??(Number.isInteger(id)?id:-1);
+      const geo={x:t=>num(t,NaN)*T,y:id=>rowY(indexOf(id)),rowHeight:layout.pitch,
+        offsetY:(offset,id)=>{
+          const i=indexOf(id),m=Math.abs(offset),side=Math.sign(offset);
+          if(m<=.5){
+            // Half a row ends at the rendered row edge. Beyond that point,
+            // editor and preview use the same physical distance in the pt gap.
+            return offset*(layout.heights[i]??20);
+          }
+          return side*((layout.heights[i]??20)/2+(m-.5)*54);
+        }};
+
+      const back=globalThis.ScratchNotes.draw(g,state,geo,{preview:true,visio,layer:'back'});
       g.insertBefore(back,g.querySelector('[id^="wavelane_"]')||null);
       globalThis.ScratchNotes.draw(g,state,geo,{preview:true,visio,layer:'front'});
     }
@@ -469,9 +554,10 @@
         }
       }
       const width=Number(svg.getAttribute('width'))-(count-span)*T;
-      svg.setAttribute('width',width);svg.setAttribute('viewBox','0 0 '+width+' '+svg.getAttribute('height'));
+      resize(svg,g,width-+svg.getAttribute('width'),0,0);
       svg.setAttribute('data-time-origin',origin);svg.setAttribute('data-time-span',span);
     }
+    padAnnotations(svg,g);
     return svg;
   }
   globalThis.ScratchTiming={render,waveJSON,events,differentialNames,DEFAULT_SLEW};

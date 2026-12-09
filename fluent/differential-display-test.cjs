@@ -36,6 +36,10 @@ const {JSDOM}=require('jsdom');
    ['M40 0L42.5 20M40 20L42.5 0','M42.5 0L45 20M42.5 20L45 0','M85 0L91 20M85 20L91 0']);
  isolated.close();
  const preview=()=>q('#WaveDrom_Display_0 svg'),oldHeight=+preview().getAttribute('height');
+ const defaultPt=q('#wavelane_1_0 > text').style.fontSize;
+ assert.equal(q('[data-diff-label="t"]').style.fontSize,defaultPt);
+ assert.equal(q('[data-diff-label="c"]').style.fontSize,defaultPt);
+ const oldGrid=+preview().querySelector('#gmarks_0 line').getAttribute('y2');
  const edit=(id,val)=>{const el=q('#'+id);el.value=val;el.dispatchEvent(new w.Event('change',{bubbles:true}));};
  edit('signal-font-pt','18');edit('signal-gap-pt','15');
  const svg=preview(),lane0=q('#wavelane_0_0'),lane1=q('#wavelane_1_0');
@@ -45,9 +49,10 @@ const {JSDOM}=require('jsdom');
  assert.equal(q('[data-diff-label="t"]').style.fontSize,'18pt');
  assert.equal(q('[data-diff-label="c"]').style.fontSize,'18pt');
  const pitch=coord(lane1)-coord(lane0);
- assert.equal(pitch,69); // 49px content + 15pt (20px) spacing
- assert.equal(+svg.querySelector('#gmarks_0 line').getAttribute('y2'),pitch*2);
- assert.equal(+svg.getAttribute('height'),oldHeight+2*(pitch-30));
+ assert.equal(pitch,57.5); // half of 51px differential row + 20px gap + half of 24px single-label row
+ const newGrid=+svg.querySelector('#gmarks_0 line').getAttribute('y2');
+ assert.equal(newGrid,115);
+ assert.ok(Math.abs(+svg.getAttribute('height')-(oldHeight+newGrid-oldGrid))<.001);
  assert.match(q('#WaveDrom_Display_0 [data-annotations="front"] path').getAttribute('d'),new RegExp(String(coord(lane1)+10)));
  q('[data-export="svg"]').click();assert.match(await saved.at(-1).text(),/font-size:\s*18pt/);
  q('#save').click(); const p=JSON.parse(await saved.at(-1).text());
