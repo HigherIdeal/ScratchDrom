@@ -42,7 +42,7 @@
 에이전트 호스트는 `ScratchDrom.exe`를 `["--cli", "export", "--project", "demo.json", "--out", "demo.png"]`처럼 인자 배열과 stdout/stderr 파이프로 실행하세요. 셸 명령 문자열로 조립할 필요는 없습니다. 정상 응답은 UTF-8 JSON 한 줄입니다.
 
 ```json
-{"protocol":1,"version":"3.0.5","ok":true,"path":"C:\\work\\demo.png","format":"png","bytes":12345}
+{"protocol":1,"version":"3.0.6","ok":true,"path":"C:\\work\\demo.png","format":"png","bytes":12345}
 ```
 
 이미지나 Base64는 stdout으로 나오지 않습니다. 호스트는 모델에 경로만 돌려주거나, 필요하면 파일을 읽어서 첨부하세요. `inspect`는 편집용 프로젝트를 반환합니다. `apply`는 기존 프로젝트를 읽어 새 JSON을 쓰거나 프로젝트 없이 새로 만들며, `--dry-run`으로 먼저 확인할 수 있습니다. 모든 행은 공통 시간축을 쓰고, 겹침/범위 초과는 자동 수정하지 않습니다. `apply`는 기존 파일을 덮어쓰지 않고, `export`도 명시적으로 `--replace`를 주었을 때만 덮어씁니다. 실패 시 종료 코드는 1이며 JSON 오류가 반환됩니다. `schema`에서 명령, 옵션, 분주·지연 샘플을 읽을 수 있습니다.

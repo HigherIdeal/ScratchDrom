@@ -5,6 +5,17 @@ const {tmpdir}=require('node:os');
 const path=require('node:path');
 const {spawnSync}=require('node:child_process');
 const {example,VERSION}=require('./app/cli.cjs');
+// ScratchDrom writes OPC XML entries without compression; inspect the page, not a flattened screenshot.
+function visioXml(data){
+ const parts=new Map();
+ for(let i=0;i+30<=data.length&&data.readUInt32LE(i)===0x04034b50;){
+  const bytes=data.readUInt32LE(i+18),n=data.readUInt16LE(i+26),extra=data.readUInt16LE(i+28);
+  assert.equal(data.readUInt16LE(i+8),0,'Expected stored UTF-8 XML part');
+  const name=data.toString('utf8',i+30,i+30+n),body=i+30+n+extra;
+  parts.set(name,data.toString('utf8',body,body+bytes));i=body+bytes;
+ }
+ return parts;
+}
 async function test(call){
  const out=mkdtempSync(path.join(tmpdir(),'ScratchDrom CLI '));
  const at=s=>path.join(out,s), make=(f,o)=>writeFileSync(at(f),JSON.stringify(o));
@@ -64,6 +75,27 @@ async function test(call){
   assert.match(drawing,/NameU="clock clk8" Type="Group"/);
   assert.match(drawing,/NameU="Unknown holes at 0T" Type="Group"/);
   assert.match(drawing,/NameU="Unknown holes at 3T" Type="Group"/);
+  const audit=path.join(__dirname,'../tests/visio-audit.project.json');
+  const audited=await run(0,'export','--project',audit,'--out',at('visio-audit.vsdx'));
+  const parts=visioXml(readFileSync(audited.path));
+  assert.match(parts.get('visio/_rels/document.xml.rels'),/windows\.xml/);
+  const page=parts.get('visio/pages/page1.xml');
+  const fixture=JSON.parse(readFileSync(audit,'utf8')).project;
+  const emitted=[...page.matchAll(/NameU="([^"]+)" Type="Group"/g)].map(m=>m[1]);
+  for(const lane of fixture.lanes)for(const block of lane.blocks){
+   const name=block.kind+' '+block.id;
+   assert.equal(emitted.filter(x=>x===name).length,1,'One independently selectable group for '+name);
+  }
+  for(const arrow of fixture.arrows)assert(emitted.includes('Arrow '+arrow.id));
+  assert(emitted.indexOf('Arrow back')<emitted.indexOf('clock ck'),'Back arrows remain behind the clock');
+  assert(emitted.indexOf('Arrow curve')>emitted.indexOf('pwl pw'),'Front arrows remain over the diagram');
+  assert(emitted.includes('Unknown phase at 1.25T')&&emitted.includes('Unknown phase at 10.625T'));
+  assert.match(page,/A &amp; B &lt; 9/);
+  assert.match(page,/입력 설정 &amp; 홀드/);
+  const bus=page.slice(page.indexOf('NameU="bus empty-bus"'),page.indexOf('NameU="special bus-z"'));
+  assert.match(bus,/<Text><cp IX="0"\/><pp IX="0"\/><\/Text>/,'Empty bus has an editable label');
+  assert.match(page,/2\.25 T/);
+
   assert.doesNotMatch(drawing,/NameU="Unplaced regions"/);
   const png=await run(0,'export','--project',at('styled.json'),'--out',at('demo.png'));
   assert.equal(readFileSync(png.path).subarray(0,8).toString('hex'),'89504e470d0a1a0a');

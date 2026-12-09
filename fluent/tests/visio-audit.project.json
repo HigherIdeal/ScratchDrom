@@ -1,0 +1,427 @@
+{
+  "format": "ScratchDrom",
+  "version": 1,
+  "project": {
+    "name": "ScratchDrom Visio audit",
+    "cycles": 15,
+    "display": {
+      "fontPt": 11,
+      "gapPt": 15
+    },
+    "lanes": [
+      {
+        "id": "ref",
+        "name": "CK 1T",
+        "blocks": [
+          {
+            "id": "ck",
+            "kind": "clock",
+            "start": 1.25,
+            "len": 12,
+            "value": "",
+            "phase": 0,
+            "freq": 1,
+            "duty": 50,
+            "edge": true,
+            "negative": false
+          }
+        ]
+      },
+      {
+        "id": "pair",
+        "name": "CK_t / CK_c",
+        "blocks": [
+          {
+            "id": "x-before",
+            "kind": "special",
+            "start": 1.25,
+            "len": 0.75,
+            "value": "x",
+            "phase": 0
+          },
+          {
+            "id": "diff",
+            "kind": "clock",
+            "start": 2,
+            "len": 9,
+            "value": "",
+            "phase": 0,
+            "freq": 1,
+            "duty": 50,
+            "edge": false,
+            "negative": false,
+            "differential": true,
+            "dash": "c",
+            "clockShape": "slew"
+          },
+          {
+            "id": "x-after",
+            "kind": "special",
+            "start": 11,
+            "len": 2.25,
+            "value": "x",
+            "phase": 0
+          }
+        ],
+        "differentialNames": [
+          "CK_t",
+          "CK_c"
+        ]
+      },
+      {
+        "id": "rates",
+        "name": "Clock ×8 / ÷2",
+        "blocks": [
+          {
+            "id": "fast",
+            "kind": "clock",
+            "start": 1.25,
+            "len": 3,
+            "value": "",
+            "phase": 0,
+            "freq": 8,
+            "duty": 50,
+            "edge": false,
+            "negative": false
+          },
+          {
+            "id": "slow",
+            "kind": "clock",
+            "start": 4.25,
+            "len": 9,
+            "value": "",
+            "phase": 0,
+            "freq": 0.5,
+            "duty": 50,
+            "edge": false,
+            "negative": false,
+            "clockShape": "slew"
+          }
+        ]
+      },
+      {
+        "id": "data",
+        "name": "DQ + ⅛T",
+        "blocks": [
+          {
+            "id": "w0",
+            "kind": "bus",
+            "start": 1.25,
+            "len": 2.5,
+            "value": "A & B < 9",
+            "phase": 0.125,
+            "color": 5,
+            "fill": "#bff1ec",
+            "border": "#086f6d"
+          },
+          {
+            "id": "held-gap",
+            "kind": "special",
+            "start": 3.875,
+            "len": 1.25,
+            "value": "|",
+            "phase": 0
+          },
+          {
+            "id": "w1",
+            "kind": "bus",
+            "start": 5.125,
+            "len": 0.5,
+            "value": "LONG_CAPTION_123456789",
+            "phase": 0,
+            "color": 5
+          },
+          {
+            "id": "empty-bus",
+            "kind": "bus",
+            "start": 5.625,
+            "len": 1.375,
+            "value": "",
+            "phase": 0,
+            "color": 5
+          },
+          {
+            "id": "bus-z",
+            "kind": "special",
+            "start": 7,
+            "len": 1,
+            "value": "z",
+            "phase": 0
+          },
+          {
+            "id": "w2",
+            "kind": "bus",
+            "start": 8,
+            "len": 3,
+            "value": "끝",
+            "phase": 0,
+            "color": 5
+          },
+          {
+            "id": "narrow",
+            "kind": "bus",
+            "start": 11,
+            "len": 0.125,
+            "value": "M",
+            "phase": 0,
+            "color": 5
+          },
+          {
+            "id": "w3",
+            "kind": "bus",
+            "start": 11.125,
+            "len": 2.125,
+            "value": "LAST",
+            "phase": 0,
+            "color": 5
+          }
+        ]
+      },
+      {
+        "id": "states",
+        "name": "X / Z / U / D",
+        "blocks": [
+          {
+            "id": "low",
+            "kind": "signal",
+            "start": 1.25,
+            "len": 1,
+            "value": "0",
+            "phase": 0
+          },
+          {
+            "id": "z-slope",
+            "kind": "special",
+            "start": 2.25,
+            "len": 1.5,
+            "value": "z",
+            "phase": 0
+          },
+          {
+            "id": "high",
+            "kind": "signal",
+            "start": 3.75,
+            "len": 1,
+            "value": "1",
+            "phase": 0
+          },
+          {
+            "id": "z-step",
+            "kind": "special",
+            "start": 4.75,
+            "len": 1.25,
+            "value": "z",
+            "phase": 0,
+            "zStyle": "step"
+          },
+          {
+            "id": "high-2",
+            "kind": "signal",
+            "start": 6,
+            "len": 1,
+            "value": "1",
+            "phase": 0
+          },
+          {
+            "id": "gap-bit",
+            "kind": "special",
+            "start": 7,
+            "len": 1.5,
+            "value": "|",
+            "phase": 0
+          },
+          {
+            "id": "undef",
+            "kind": "special",
+            "start": 8.5,
+            "len": 1.5,
+            "value": "u",
+            "phase": 0
+          },
+          {
+            "id": "dc",
+            "kind": "special",
+            "start": 10,
+            "len": 1.25,
+            "value": "d",
+            "phase": 0
+          },
+          {
+            "id": "unknown",
+            "kind": "special",
+            "start": 11.25,
+            "len": 2,
+            "value": "x",
+            "phase": 0
+          }
+        ]
+      },
+      {
+        "id": "phase",
+        "name": "DQ + ⅜T",
+        "blocks": [
+          {
+            "id": "p0",
+            "kind": "bus",
+            "start": 1.25,
+            "len": 3,
+            "value": "P0",
+            "phase": 0.375,
+            "color": 5
+          },
+          {
+            "id": "p1",
+            "kind": "bus",
+            "start": 4.25,
+            "len": 3,
+            "value": "P1",
+            "phase": 0.375,
+            "color": 5
+          },
+          {
+            "id": "p2",
+            "kind": "bus",
+            "start": 7.25,
+            "len": 3,
+            "value": "P2",
+            "phase": 0.375,
+            "color": 5
+          }
+        ]
+      },
+      {
+        "id": "overlay",
+        "name": "Annotations",
+        "blocks": [
+          {
+            "id": "pw",
+            "kind": "pwl",
+            "start": 1.25,
+            "len": 4,
+            "value": "",
+            "phase": 0,
+            "to": 1,
+            "from": 0,
+            "points": [
+              0,
+              0.1,
+              0.8,
+              0.4,
+              1
+            ],
+            "ink": "#722b91"
+          },
+          {
+            "id": "txt",
+            "kind": "text",
+            "start": 5.25,
+            "len": 4,
+            "value": "입력 설정 & 홀드",
+            "phase": 0,
+            "fill": "#f8eeff",
+            "border": "#865ca8"
+          },
+          {
+            "id": "blank",
+            "kind": "text",
+            "start": 9.25,
+            "len": 2,
+            "value": "",
+            "phase": 0
+          }
+        ]
+      }
+    ],
+    "arrows": [
+      {
+        "id": "back",
+        "a": {
+          "lane": "ref",
+          "time": 2.25,
+          "offset": 0
+        },
+        "b": {
+          "lane": "phase",
+          "time": 3.25,
+          "offset": 0
+        },
+        "style": "straight",
+        "heads": "both",
+        "label": "back",
+        "ink": "#355473",
+        "order": "back",
+        "lineStyle": "dashed"
+      },
+      {
+        "id": "curve",
+        "a": {
+          "lane": "states",
+          "time": 3,
+          "offset": 0
+        },
+        "b": {
+          "lane": "overlay",
+          "time": 4.75,
+          "offset": 0
+        },
+        "style": "curve",
+        "heads": "both",
+        "label": "curve",
+        "ink": "#355473",
+        "bend": 0.5,
+        "lineStyle": "dotted"
+      },
+      {
+        "id": "elbow",
+        "a": {
+          "lane": "pair",
+          "time": 10.5,
+          "offset": 0
+        },
+        "b": {
+          "lane": "data",
+          "time": 12,
+          "offset": 0
+        },
+        "style": "elbow",
+        "heads": "both",
+        "label": "elbow",
+        "ink": "#355473"
+      },
+      {
+        "id": "step",
+        "a": {
+          "lane": "states",
+          "time": 8.5,
+          "offset": 0
+        },
+        "b": {
+          "lane": "phase",
+          "time": 9,
+          "offset": 0
+        },
+        "style": "step",
+        "heads": "both",
+        "label": "step",
+        "ink": "#355473"
+      },
+      {
+        "id": "measure",
+        "a": {
+          "lane": "phase",
+          "time": 10.625,
+          "offset": 0
+        },
+        "b": {
+          "lane": "phase",
+          "time": 12.875,
+          "offset": 0
+        },
+        "style": "measure",
+        "heads": "both",
+        "label": "",
+        "ink": "#355473"
+      }
+    ]
+  }
+}

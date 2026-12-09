@@ -94,7 +94,8 @@ globalThis.ScratchVisio=(()=>{
      const m=/^rgb\(\s*(\d+),\s*(\d+),\s*(\d+)\)/.exec(s);
      return m?'#'+m.slice(1).map(n=>(+n).toString(16).padStart(2,'0')).join(''):null;
    };
-   function visit(n,key=null,clip=null){
+   function visit(n,key=null,clip=null,cut=false){
+     cut||=n.hasAttribute('data-visio-cut');
      const id=n.getAttribute('data-item');
      if(id!=null)key=id;
      const unknown=n.getAttribute('data-visio-unknown');
@@ -116,7 +117,7 @@ globalThis.ScratchVisio=(()=>{
        const c=ref.cloneNode(true),g=doc.createElementNS(svg.namespaceURI,'g');
        c.removeAttribute('id');g.setAttribute('transform',(n.getAttribute('transform')||'')+' translate('+num('x')+' '+num('y')+')');
        g.append(c);n.replaceWith(g);
-       visit(c,key,clip);return;
+       visit(c,key,clip,cut);return;
      }
      if(n.parentElement?.id==='waves_0'&&tag==='rect')return; // the Visio page itself is white
      if(tag==='text'){
@@ -135,7 +136,14 @@ globalThis.ScratchVisio=(()=>{
        else if(tag==='line')pp=[[p(num('x1'),num('y1')),p(num('x2'),num('y2'))]];
        else if(tag==='rect'){
          const x=num('x'),y=num('y'),w=num('width'),h=num('height');
-         pp=[[p(x,y),p(x+w,y),p(x+w,y+h),p(x,y+h),p(x,y)]];
+         const rx=Math.min(w/2,num('rx')),ry=Math.min(h/2,n.hasAttribute('ry')?num('ry'):rx);
+         if(rx>0&&ry>0){
+           const arcs=[[x+w-rx,y+ry,-Math.PI/2],[x+w-rx,y+h-ry,0],[x+rx,y+h-ry,Math.PI/2],[x+rx,y+ry,Math.PI]];
+           const points=arcs.flatMap(([a,b,start])=>Array.from({length:6},(_,i)=>{
+             const t=start+i*Math.PI/10;return p(a+rx*Math.cos(t),b+ry*Math.sin(t));
+           }));
+           pp=[[...points,points[0]]];
+         }else pp=[[p(x,y),p(x+w,y),p(x+w,y+h),p(x,y+h),p(x,y)]];
        }else{
          const a=[...n.points].map(q=>p(q.x,q.y));pp=[tag==='polygon'?[...a,a[0]]:a];
        }
@@ -143,14 +151,14 @@ globalThis.ScratchVisio=(()=>{
        const paint=(area,outline)=>{
          const points=pp.flatMap(poly=>crop(poly,clip,!!area)).filter(a=>a.length>=2);
          if(points.length)put(key??grid,{points,fill:area,ink:outline&&(/^#[a-f0-9]{6}$/i.test(border||'')?border:outline),
-           box:bbox(points.flat()),width:parseFloat(s.strokeWidth)||1,dash:s.strokeDasharray==='none'?0:parseFloat(s.strokeDasharray)<=1.1?3:2});
+           box:bbox(points.flat()),cut,width:parseFloat(s.strokeWidth)||1,dash:s.strokeDasharray==='none'?0:parseFloat(s.strokeDasharray)<=1.1?3:2});
        };
        // Clip fills and outlines separately: don't invent strokes on a tile's cut edge.
        if(fill)paint(fill,null);
        if(ink)paint(null,ink);
        return;
      }
-     if(['svg','g'].includes(tag))for(const c of [...n.children])visit(c,key,clip);
+     if(['svg','g'].includes(tag))for(const c of [...n.children])visit(c,key,clip,cut);
    }
    visit(svg);
    return {out,models};
@@ -174,9 +182,9 @@ globalThis.ScratchVisio=(()=>{
        if(o.ink)merge('bus',style,'strokes',o.points);
      }
    }else{
-     for(const o of pieces){
-       if(o.fill)merge('fill:'+o.fill,{fill:o.fill,width:1,dash:0},'fills',o.points);
-       if(o.ink)merge('stroke:'+o.ink+':'+o.width+':'+o.dash,{ink:o.ink,width:o.width,dash:o.dash},'strokes',o.points);
+     for(const o of [...pieces.filter(o=>!o.cut),...pieces.filter(o=>o.cut&&o.fill),...pieces.filter(o=>o.cut&&o.ink)]){
+       if(o.fill)merge((o.cut?'cut:':'')+'fill:'+o.fill,{fill:o.fill,width:1,dash:0},'fills',o.points);
+       if(o.ink)merge((o.cut?'cut:':'')+'stroke:'+o.ink+':'+o.width+':'+o.dash,{ink:o.ink,width:o.width,dash:o.dash},'strokes',o.points);
      }
    }
    return [...[...shapes.values()].map(o=>({...o,box:bbox([...o.fills,...o.strokes].flat())})),...caption];

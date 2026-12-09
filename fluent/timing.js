@@ -160,7 +160,8 @@
       held=s.value==='|'?holdGap(s,held):s;
     });
     for(const [b,[i,j,prior]] of byBus){
-      if(!b.value)continue;
+      if(!b.value&&!tag)continue;
+      const caption=b.value||'Aa';
       const first=spans[i],last=spans[j],next=spans[j+1];
       const start=first.start*T,end=last.stop*T,w=end-start;
       const shoulder=tag?visioCap(w):prior&&!stepAcross(prior,first)?Math.min(9,w*.35):0;
@@ -169,10 +170,10 @@
       const pad=Math.min(2,(right-left)*.15),inner=right-left-2*pad;
       if(inner<=0)continue;
       const x=left+pad,frame=el(doc,'svg',{x,y:0,width:inner,height:20,viewBox:`${x} 0 ${inner} 20`,overflow:'hidden','data-bus-label':''});
-      const text=el(doc,'text',{x:center,y:10,'text-anchor':'middle','dominant-baseline':'central',style:'text-anchor:middle;dominant-baseline:central'},b.value);
+      const text=el(doc,'text',{x:center,y:10,'text-anchor':'middle','dominant-baseline':'central',style:'text-anchor:middle;dominant-baseline:central',...(tag&&!b.value?{'data-visio-empty':''}:{})},caption);
       if(tag)frame.setAttribute("data-item",b.id);
       frame.append(text);drawing.append(frame);
-      const est=[...b.value].reduce((n,c)=>n+(/[MW@]/.test(c)?.92:/[A-Z]/.test(c)?.69:/[0-9]/.test(c)?.58:/[iIl/ .]/.test(c)?.35:c.codePointAt(0)>127?1:.56),0);
+      const est=[...caption].reduce((n,c)=>n+(/[MW@]/.test(c)?.92:/[A-Z]/.test(c)?.69:/[0-9]/.test(c)?.58:/[iIl/ .]/.test(c)?.35:c.codePointAt(0)>127?1:.56),0);
       let size=fontPx;
       for(let attempt=0;attempt<4;attempt++){
         let box;try{box=text.getBBox?.()}catch{}
@@ -275,15 +276,28 @@
         d:`M${left} 0L${left+xCap} ${BRICK}M${left} ${BRICK}L${left+xCap} 0`,
         class:'s1','data-diff-x-boundary':side
       }));
-      if(s.value==='|'){
-        level(group,prior||'x',x,w,previous?.b);
-        group.append(use(doc,'gap',{x:x+w/2}));
-        previous=holdGap(s,previous);continue;
-      }
-      const busJoin=(mid,rail)=>group.append(el(doc,'path',{
-        d:(s.value==='z'?[10]:s.value==='1'?[0]:s.value==='0'?[20]:[0,20]).map(y=>`M${mid} 10L${rail} ${y}`).join(''),
+      const busJoin=(mid,rail,value=s.value)=>group.append(el(doc,'path',{
+        d:(value==='z'?[10]:value==='1'?[0]:value==='0'?[20]:[0,20]).map(y=>`M${mid} 10L${rail} ${y}`).join(''),
         class:'s1'
       }));
+      if(s.value==='|'){
+        const held=prior||'x';
+        if(tag){
+          const left=previous?.b?.kind==='bus'?visioCap(w):0,right=next?.b?.kind==='bus'?visioCap(w):0;
+          for(const [mid,rail] of [[x,x+left],[x+w,x+w-right]]){
+            if(mid===rail)continue;
+            if(isBus(held))group.append(el(doc,'path',{d:`M${mid} 10L${rail} 0V20Z`,class:'s'+(+held+5),
+              ...(customBus(previous?.b)?{style:'fill:'+customBus(previous.b)}:{})}));
+            busJoin(mid,rail,held);
+          }
+          level(group,held,x+left,w-left-right,previous?.b);
+          // The gap glyph masks the held stroke. Keep it above the base geometry in Visio.
+          group.appendChild(el(doc,'g',{'data-visio-cut':''})).append(use(doc,'gap',{x:x+w/2}));
+        }else{
+          level(group,held,x,w,previous?.b);group.append(use(doc,'gap',{x:x+w/2}));
+        }
+        previous=holdGap(s,previous);continue;
+      }
       const entering=tag&&!s.clock&&previous?.b?.kind==='bus';
       if(tag&&!s.clock&&next?.b?.kind==='bus'&&!instantZ(s.b)){
         tail=visioCap(w);
