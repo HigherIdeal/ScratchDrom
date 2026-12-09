@@ -58,13 +58,14 @@ async function test(call){
   assert.match(drawing,/<StyleSheet ID="0" NameU="No Style"/);
   assert.match(drawing,/Type="http:\/\/schemas.microsoft.com\/visio\/2010\/relationships\/windows" Target="windows.xml"/);
   assert.match(drawing,/<Window ID="0" WindowType="Drawing"[^>]*Page="0"/);
-  const firstBus=drawing.indexOf('NameU="bus data" Type="Group"'),secondBus=drawing.indexOf('NameU="bus data2" Type="Group"');
-  assert(firstBus>=0&&secondBus>firstBus,'Adjacent bus blocks are independent Visio groups.');
+  const firstBus=drawing.indexOf('NameU="bus data" Type="Shape"'),secondBus=drawing.indexOf('NameU="bus data2" Type="Shape"');
+  assert(firstBus>=0&&secondBus>firstBus,'Adjacent bus blocks are independent Visio shapes.');
   const first=drawing.slice(firstBus,secondBus);
   assert.match(first,/<Section N="Geometry"/);assert.match(first,/<Text>.*D0<\/Text>/);
   assert.match(first,/#d8f3dc/);
-  assert.equal([...first.matchAll(/NameU="Path\./g)].length,1,'One native geometry shape, not WaveDrom tiles.');
-  assert.equal([...first.matchAll(/NameU="Label\./g)].length,1,'The bus caption remains separately editable.');
+  const nativeBus=first.slice(0,first.indexOf("</Shape>"));
+  assert.match(nativeBus,/<Text>.*D0<\/Text>/);
+  assert.doesNotMatch(nativeBus,/<Shapes>|NameU="(?:Path|Label)\./);
   const sections=[...first.matchAll(/<Section N="Geometry" IX="\d+">[\s\S]*?<\/Section>/g)].map(m=>m[0]);
   assert.equal(sections.length,2,'Fill and outline are geometry sections of the same shape.');
   for(const part of sections){
@@ -81,12 +82,19 @@ async function test(call){
   assert.match(parts.get('visio/_rels/document.xml.rels'),/windows\.xml/);
   const page=parts.get('visio/pages/page1.xml');
   const fixture=JSON.parse(readFileSync(audit,'utf8')).project;
-  const emitted=[...page.matchAll(/NameU="([^"]+)" Type="Group"/g)].map(m=>m[1]);
+  const emitted=[...page.matchAll(/NameU="([^"]+)" Type="(?:Group|Shape)"/g)].map(m=>m[1]);
   for(const lane of fixture.lanes)for(const block of lane.blocks){
    const name=block.kind+' '+block.id;
-   assert.equal(emitted.filter(x=>x===name).length,1,'One independently selectable group for '+name);
+   assert.equal(emitted.filter(x=>x===name).length,1,'One independently selectable object for '+name);
   }
-  for(const arrow of fixture.arrows)assert(emitted.includes('Arrow '+arrow.id));
+  for(const arrow of fixture.arrows){
+   const shape=page.split('NameU="Arrow '+arrow.id+'" Type="Shape"')[1]?.split('</Shape>')[0];
+   assert(shape&&shape.includes('<Text>')&&shape.includes('<Section N="Geometry"')&&!shape.includes('<Shapes>'));
+  }
+  for(const lane of fixture.lanes)for(const block of lane.blocks.filter(b=>b.kind==='text')){
+   const shape=page.split('NameU="text '+block.id+'" Type="Shape"')[1]?.split('</Shape>')[0];
+   assert(shape&&shape.includes('<Text>')&&!shape.includes('<Shapes>'));
+  }
   assert(emitted.indexOf('Arrow back')<emitted.indexOf('clock ck'),'Back arrows remain behind the clock');
   assert(emitted.indexOf('Arrow curve')>emitted.indexOf('pwl pw'),'Front arrows remain over the diagram');
   assert(emitted.includes('Unknown phase at 1.25T')&&emitted.includes('Unknown phase at 10.625T'));

@@ -1243,14 +1243,115 @@ function paste(){if(!clipboard?.length||!st.lanes.length)return false;const sb=g
  if(items.some(({b,i})=>end(b)>MAX_T||i>=st.lanes.length||(!isOverlay(b)&&st.lanes[i]?.blocks.some(a=>!isOverlay(a)&&pos(a)<end(b)-1e-8&&end(a)>pos(b)+1e-8)))){status('배치 범위를 벗어나거나 다른 블록과 겹쳐 붙여넣지 않았습니다.');return false;}
  change(()=>{for(const {b,i} of items){st.lanes[i].blocks.push(b);st.cycles=Math.max(st.cycles,Math.ceil(end(b)))}});status('블록을 붙여넣었습니다.');return true
 }
-function readProject(raw){
+function importWaveJSON(raw,title,warnings){
+ const p={name:title||'제목 없는 타이밍도',cycles:1,lanes:[],arrows:[],groups:[]},nodes=new Map();
+ const skip=part=>warnings?.add(part);
+ const fail=message=>{throw Error('WaveDrom: '+message)};
+ const hscale=raw.config?.hscale;
+ const scale=typeof hscale==='number'&&hscale>0?hscale:1;
+ let items=0,span=0;
+ function emit(row,kind,value,start,stop,options){
+  start=Math.max(0,start);
+  if(stop<=start+1e-10)return;
+  if(stop>MAX_T+1e-8||++items>20000)fail('편집 가능한 시간 또는 블록 수를 초과합니다.');
+  if(stop-start<1/16-1e-8){skip('1/16T보다 짧은 구간');return}
+  row.blocks.push({id:id(),kind,value,start,len:Math.max(1/16,stop-start),phase:0,...options});
+ }
+ function visit(signals,parent,depth){
+  for(const s of signals){
+   if(Array.isArray(s)){
+    const named=typeof s[0]==='string';
+    if(depth>=MAX_GROUP_DEPTH)fail('신호 그룹이 너무 깊습니다.');
+    if(!named){visit(s,parent,depth+1);continue}
+    const g={id:id(),name:s[0].slice(0,48)||'그룹',...(parent?{parent:parent.id}:null)};
+    if(p.groups.length>=MAX_ROWS)fail('신호 그룹이 너무 많습니다.');
+    p.groups.push(g);visit(s.slice(1),g,depth+1);continue;
+   }
+   if(!s||typeof s!=='object'||(s.name!=null&&typeof s.name!=='string')||(s.wave!=null&&typeof s.wave!=='string')
+     ||(s.data!=null&&typeof s.data!=='string'&&!Array.isArray(s.data))||(s.node!=null&&typeof s.node!=='string'))fail('신호 행 형식이 올바르지 않습니다.');
+   if(p.lanes.length>=MAX_ROWS)fail('신호 행이 너무 많습니다.');
+   const period=s.period??1,shift=(s.phase??0)/scale;
+   if(typeof period!=='number'||!Number.isFinite(period)||period<1/16||period>MAX_T||
+      (s.phase!=null&&typeof s.phase!=='number')||!Number.isFinite(shift)||Math.abs(shift)>MAX_T)fail('신호 주기 또는 위상이 올바르지 않습니다.');
+   const l=lane((s.name||' ').slice(0,48));p.lanes.push(l);
+   if(parent)l.group={id:parent.id,name:parent.name};
+   if(s.over!=null||s.under!=null)skip('over/under 주석');
+   const wave=s.wave||'',data=typeof s.data==='string'?s.data.trim().split(/\s+/):s.data||[];
+   span=Math.max(span,wave.length?wave.length*period-shift:0);
+   if(span>MAX_T+1e-8)fail('편집 가능한 시간을 초과합니다.');
+   let current='x',label='',nextData=0;
+   for(let i=0;i<wave.length;){
+    const token=wave[i],start=i*period-shift;
+    let j=i+1;
+    while(wave[j]==='.')j++;
+    if(token!=='.'&&token!=='|'){
+     current=token;
+     if(/[=2-9]/.test(token)){
+      const v=data[nextData++];
+      if(v!=null&&!['string','number','boolean'].includes(typeof v))skip('서식 있는 버스 텍스트');
+      label=v!=null&&['string','number','boolean'].includes(typeof v)?String(v).slice(0,120):'';
+     }
+    }
+    if(!/^[pPnNlhLH01xXzZuUdD=2-9]$/.test(current))fail('지원하지 않는 신호 기호: '+current+' ('+l.name+')');
+    const stop=j*period-shift;
+    if(token==='|'){
+     emit(l,'special','|',start,start+period);
+     if(j===i+1){i=j;continue}
+    }
+    const begin=start+(token==='|'?period:0);
+    if(/[pPnN]/.test(current)){
+     const negative=/[nN]/.test(current),edge=/[PN]/.test(current),freq=1/period;
+     if(freqs.includes(freq)&&begin>=0)emit(l,'clock','',begin,stop,{freq,duty:50,negative,edge});
+     else{
+      if(edge)skip('일부 클럭의 에지 표식');
+      // Non-native periods/clipped clocks still have the correct high/low spans.
+      for(let t=begin+Math.max(0,Math.floor(-begin/period))*period;t<stop-1e-8;t+=period){
+       const middle=Math.min(stop,t+period/2),end=Math.min(stop,t+period);
+       emit(l,'signal',negative?'0':'1',t,middle);
+       emit(l,'signal',negative?'1':'0',middle,end);
+      }
+     }
+    }else if(/[=2-9]/.test(current))emit(l,'bus',label,begin,stop,{color:current==='='?2:Number(current)});
+    else if(/[xXzZuUdD]/.test(current))emit(l,'special',current.toLowerCase(),begin,stop);
+    else{
+     if(/[LH]/.test(current))skip('일부 신호의 에지 표식');
+     emit(l,'signal',/[1hH]/.test(current)?'1':'0',begin,stop);
+    }
+    i=j;
+   }
+   for(let i=0;i<(s.node?.length||0);i++)if(s.node[i]!=='.'){
+    const time=i*period-shift;
+    if(time>=0&&time<=MAX_T)nodes.set(s.node[i],{lane:l.id,time});
+   }
+  }
+ }
+ visit(raw.signal,null,0);
+ if(raw.edge!=null&&!Array.isArray(raw.edge))fail('화살표 형식이 올바르지 않습니다.');
+ for(const text of raw.edge||[]){
+  const parts=typeof text==='string'&&text.trim().match(/^([^\s])([<>=|~+\-]+)([^\s])(?:\s+([\s\S]*))?$/);
+  if(!parts)fail('화살표 형식이 올바르지 않습니다.');
+  const [,left,shape,right,label='']=parts,a=nodes.get(left),b=nodes.get(right);
+  if(!a||!b){skip('범위 밖이거나 연결점이 없는 화살표');continue}
+  if(++items>20000)fail('편집 가능한 블록 및 화살표 수를 초과합니다.');
+  p.arrows.push({id:id(),a,b,label:label.slice(0,120),style:shape==='+'?'measure':shape.includes('~')?'curve':shape.includes('-|-')?'step':shape.includes('|')?'elbow':'straight',
+   heads:shape.startsWith('<')?shape.endsWith('>')?'both':'start':shape.endsWith('>')?'end':'none',
+   ...(shape.includes('=')?{lineStyle:'dashed'}:null)});
+  span=Math.max(span,a.time,b.time);
+ }
+ if(raw.head||raw.foot||raw.config&&Object.keys(raw.config).some(k=>k!=='hscale'))skip('제목·눈금·스타일');
+ p.cycles=Math.max(1,Math.ceil(span-1e-8));
+ if(!p.groups.length)delete p.groups;
+ return p;
+}
+function readProject(raw,title,warnings){
  if(raw?.format==='ScratchDrom'&&raw.version!==1)throw Error('이 버전의 ScratchDrom 프로젝트는 지원하지 않습니다.');
  const ext=Array.isArray(raw?.signal)?raw.scratchdrom:null;
  const p=raw?.format==='ScratchDrom'&&raw.version===1?raw.project:
-  ext?.version===1?{name:ext.name||'제목 없는 타이밍도',cycles:ext.cycles,lanes:ext.lanes,arrows:ext.arrows,display:ext.display,marks:ext.marks,emptyGroups:ext.emptyGroups,groups:ext.groups}:null;
+  ext?.version===1?{name:ext.name||'제목 없는 타이밍도',cycles:ext.cycles,lanes:ext.lanes,arrows:ext.arrows,display:ext.display,marks:ext.marks,emptyGroups:ext.emptyGroups,groups:ext.groups}:
+  raw?.format!=='ScratchDrom'&&Array.isArray(raw?.signal)&&ext==null?importWaveJSON(raw,title,warnings):null;
  if(!p){
-  if(Array.isArray(raw?.signal))throw Error('이 WaveJSON에는 편집 정보가 없습니다. ScratchDrom에서 저장한 프로젝트를 열어 주세요.');
-  throw Error('ScratchDrom 프로젝트 파일이 아닙니다.');
+  if(Array.isArray(raw?.signal)&&ext!=null)throw Error('이 WaveJSON의 ScratchDrom 편집 정보 버전은 지원하지 않습니다.');
+  throw Error('ScratchDrom 또는 WaveDrom 프로젝트 파일이 아닙니다.');
  }
  const assert=(b,m)=>{if(!b)throw Error(m)};
  const n=(v,a,b)=>typeof v==='number'&&Number.isFinite(v)&&v>=a&&v<=b;
@@ -1502,7 +1603,17 @@ $('#export-menu').onclick=e=>{if(e.target.dataset.export){$('#export-menu').hidd
 $('#name').onchange=e=>change(()=>st.name=e.target.value.trim().slice(0,120)||'제목 없는 타이밍도');
 $('#new').onclick=()=>{if(history.length&&!window.confirm('현재 타이밍도를 비우고 새로 만들까요? 편집 내용을 보관하려면 먼저 저장하세요.'))return;reset(blank());status('준비됨')};
 $('#save').onclick=save;$('#open').onclick=()=>$('#file').click();
-$('#file').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{if(f.size>MAX_PROJECT_BYTES)throw Error('프로젝트 파일이 8MB를 초과합니다.');const p=readProject(JSON.parse((await f.text()).replace(/^\uFEFF/,'')));if(history.length&&!window.confirm('다른 프로젝트를 열까요? 저장하지 않은 현재 편집 내용은 사라집니다.'))return;reset(p);status('편집용 프로젝트를 열었습니다.')}catch(ex){status('열 수 없습니다: '+ex.message)}finally{e.target.value=''}};
+$('#file').onchange=async e=>{
+ const f=e.target.files[0];if(!f)return;
+ try{
+  if(f.size>MAX_PROJECT_BYTES)throw Error('프로젝트 파일이 8MB를 초과합니다.');
+  const raw=JSON.parse((await f.text()).replace(/^\uFEFF/,'')),warnings=new Set();
+  const p=readProject(raw,f.name.replace(/(?:\.wave)?\.json$/i,'').slice(0,120),warnings);
+  if(history.length&&!window.confirm('다른 프로젝트를 열까요? 저장하지 않은 현재 편집 내용은 사라집니다.'))return;
+  reset(p);
+  status(Array.isArray(raw?.signal)&&raw.scratchdrom==null?'WaveDrom JSON을 편집용으로 열었습니다.'+(warnings.size?' 일부 표시 제외: '+[...warnings].join(', '):''):'편집용 프로젝트를 열었습니다.');
+ }catch(ex){status('열 수 없습니다: '+ex.message)}finally{e.target.value=''}
+};
 $('#undo').onclick=()=>undo();$('#redo').onclick=()=>undo(true);$('#snap').onchange=()=>{range=null;render()};$('#zoom').onchange=render;
 rail.innerHTML=Object.entries(kinds).map(([k,[name,path]])=>'<button data-tool="'+k+'" aria-pressed="false" aria-label="'+name+'" title="'+name+'">'+sim(path)+'</button>').join('');
 $('#brand').innerHTML=sim(kinds.clock[1]);

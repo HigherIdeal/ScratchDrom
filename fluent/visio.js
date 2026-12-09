@@ -171,8 +171,7 @@ globalThis.ScratchVisio=(()=>{
  // editor object: use one Visio shape per paint style, not one per glyph.
  const busPaint=['#ffffff','#ffffb4','#ffe0b9','#b9e0ff','#ccfdfe','#cdfdc5','#f0c1fb','#f5c2c0'];
  function blockShapes(items,model){
-   const caption=items.filter(o=>o.text!=null),pieces=items.filter(o=>o.text==null);
-   if(!pieces.length)return caption;
+   const pieces=items;
    const shapes=new Map(),merge=(key,style,field,points)=>{
      if(!shapes.has(key))shapes.set(key,{...style,fills:[],strokes:[]});
      const dst=shapes.get(key);
@@ -185,13 +184,21 @@ globalThis.ScratchVisio=(()=>{
        if(o.fill)merge('bus',style,'fills',o.points);
        if(o.ink)merge('bus',style,'strokes',o.points);
      }
+   }else if(model.kind==='text'||model.kind==='arrow'){
+     const fill=pieces.find(o=>o.fill),stroke=pieces.find(o=>o.ink);
+     const style={fill:fill?.fill,ink:stroke?.ink,width:stroke?.width??1,dash:stroke?.dash??0};
+     // Text boxes and arrows each have at most one fill and one line style.
+     for(const o of pieces){
+       if(o.fill)merge('annotation',style,'fills',o.points);
+       if(o.ink)merge('annotation',style,'strokes',o.points);
+     }
    }else{
      for(const o of [...pieces.filter(o=>!o.cut),...pieces.filter(o=>o.cut&&o.fill),...pieces.filter(o=>o.cut&&o.ink)]){
        if(o.fill)merge((o.cut?'cut:':'')+'fill:'+o.fill,{fill:o.fill,width:1,dash:0},'fills',o.points);
        if(o.ink)merge((o.cut?'cut:':'')+'stroke:'+o.ink+':'+o.width+':'+o.dash,{ink:o.ink,width:o.width,dash:o.dash},'strokes',o.points);
      }
    }
-   return [...[...shapes.values()].map(o=>({...o,box:bbox([...o.fills,...o.strokes].flat())})),...caption];
+   return [...shapes.values()].map(o=>({...o,box:bbox([...o.fills,...o.strokes].flat())}));
  }
  function page(svg,state){
    const {out,models}=extract(svg,state),height=+svg.getAttribute('height');
@@ -199,41 +206,54 @@ globalThis.ScratchVisio=(()=>{
    const transform=([x,y,r,b],l,h)=>cell('PinX',V((x+r)/2-l))+cell('PinY',V(h-(y+b)/2))+cell('Width',V(r-x))+cell('Height',V(b-y))+
      cell('LocPinX',V((r-x)/2))+cell('LocPinY',V((b-y)/2))+cell('Angle',0);
    const shape=(type,name,body)=>'<Shape ID="'+(++next)+'" NameU="'+xml(name)+'" Type="'+type+'"'+baseStyle+'>'+body()+'</Shape>';
-   function leaf(o,l,h){
-     return shape('Shape',(o.text!=null?'Label.':'Path.')+(next+1),()=>{
-       const [x,y,r,b]=o.box;
-       let s=transform(o.box,l,h);
-       if(o.text!=null){
-         s+=cell('LinePattern',0)+cell('FillPattern',0)+['LeftMargin','RightMargin','TopMargin','BottomMargin'].map(k=>cell(k,0)).join('')+
-          cell('VerticalAlign',1)+cell('TxtWidth',V(r-x))+cell('TxtHeight',V(b-y))+'<Section N="Character"><Row IX="0">'+cell('Size',V(o.font),'PT')+cell('Color',o.ink)+cell('Style',o.bold?1:0)+'</Row></Section>'+
-          '<Section N="Paragraph"><Row IX="0">'+cell('HorzAlign',1)+'</Row></Section><Text><cp IX="0"/><pp IX="0"/>'+xml(o.text).replace(/\r\n?|\n/g,'&#10;')+'</Text>';
-       }else{
-         const fills=o.fills??(o.fill?o.points:[]),strokes=o.strokes??(o.ink?o.points:[]);
-         s+=cell('LinePattern',strokes.length?(o.dash||1):0)+cell('LineColor',o.ink||'#000000')+cell('LineWeight',V(o.width),'PT')+
-           cell('FillPattern',fills.length?1:0)+cell('FillForegnd',o.fill||'#ffffff');
-         let section=0;
-         const geometry=(items,filled)=>{
-           if(!items.length)return '';
-           let g='<Section N="Geometry" IX="'+section+++'">'+cell('NoFill',filled?0:1)+cell('NoLine',filled?1:0);
-           let k=0;
-           for(const line of items)for(const [i,[px,py]] of line.entries())g+='<Row IX="'+(++k)+'" T="'+(i?'LineTo':'MoveTo')+'">'+cell('X',V(px-x))+cell('Y',V(b-py))+'</Row>';
-           return g+'</Section>';
-         };
-         s+=geometry(fills,true)+geometry(strokes,false);
-       }
-       return s;
+   const blockData=model=>model?'<Section N="Property">'+prop('BlockId',model.id)+prop('BlockType',model.kind)+'</Section>':'';
+   function nativeText(caption,box,inset=0){
+     if(!caption)return ['','',''];
+     const [x,y,r,b]=caption.box,w=Math.max(r-x,box[2]-box[0]-inset),h=b-y;
+     const cells=['LeftMargin','RightMargin','TopMargin','BottomMargin'].map(k=>cell(k,0)).join('')+
+       cell('VerticalAlign',1)+cell('TxtWidth',V(w))+cell('TxtHeight',V(h))+
+       cell('TxtPinX',V((x+r)/2-box[0]))+cell('TxtPinY',V(box[3]-(y+b)/2))+
+       cell('TxtLocPinX',V(w/2))+cell('TxtLocPinY',V(h/2));
+     const sections='<Section N="Character"><Row IX="0">'+cell('Size',V(caption.font),'PT')+cell('Color',caption.ink)+cell('Style',caption.bold?1:0)+'</Row></Section>'+
+       '<Section N="Paragraph"><Row IX="0">'+cell('HorzAlign',1)+'</Row></Section>';
+     return [cells,sections,'<Text><cp IX="0"/><pp IX="0"/>'+xml(caption.text).replace(/\r\n?|\n/g,'&#10;')+'</Text>'];
+   }
+   function leaf(o,l,h,name=null,caption=null,model=null){
+     const box=o.box,[x,y,r,b]=box;
+     const fills=o.fills??(o.fill&&o.points||[]),strokes=o.strokes??(o.ink&&o.points||[]);
+     const inset=model?.kind==='bus'?12:model?.kind==='text'?4:Infinity;
+     const [textCells,textSections,text]=nativeText(caption,box,inset);
+     return shape('Shape',name??((caption?'Label.':'Path.')+(next+1)),()=>{
+       let s=transform(box,l,h)+cell('LinePattern',strokes.length?(o.dash||1):0)+
+         (strokes.length?cell('LineColor',o.ink)+cell('LineWeight',V(o.width),'PT'):'')+
+         cell('FillPattern',fills.length?1:0)+(fills.length?cell('FillForegnd',o.fill):'')+textCells;
+       let section=0;
+       const geometry=(items,filled)=>{
+         if(!items.length)return '';
+         let g='<Section N="Geometry" IX="'+section+++'">'+cell('NoFill',filled?0:1)+cell('NoLine',filled?1:0);
+         let k=0;
+         for(const line of items)for(const [i,[px,py]] of line.entries())g+='<Row IX="'+(++k)+'" T="'+(i?'LineTo':'MoveTo')+'">'+cell('X',V(px-x))+cell('Y',V(b-py))+'</Row>';
+         return g+'</Section>';
+       };
+       return s+geometry(fills,true)+geometry(strokes,false)+textSections+blockData(model)+text;
      });
    }
    let content='';
-   const entries=[...out];
-   for(const [key,items] of entries){
-     if(typeof key==='symbol'&&items.length===1){content+=leaf(items[0],0,height);continue;}
+   for(const [key,items] of out){
      const model=models.get(key),name=key.description||((model?.kind||'Arrow')+' '+key);
-     const isImplicit=typeof key==='symbol'&&key.description.startsWith('Unknown ');
+     const caption=items.find(o=>o.text!=null),pieces=items.filter(o=>o.text==null);
+     const isImplicit=name.startsWith('Unknown ')&&typeof key==='symbol';
+     const geometry=model||isImplicit||typeof key!=='symbol'?blockShapes(pieces,model??{kind:isImplicit?'special':'arrow'}):pieces;
+     if(caption&&geometry.length<=1){
+       content+=leaf(geometry[0]??caption,0,height,typeof key==='symbol'&&!pieces.length?null:name,caption,model);
+       continue;
+     }
+     if(typeof key==='symbol'&&items.length===1){content+=leaf(items[0],0,height);continue;}
      const box=bbox(items.flatMap(o=>[[o.box[0],o.box[1]],[o.box[2],o.box[3]]]));
-     content+=shape('Group',name,()=>transform(box,0,height)+cell('SelectMode',1)+
-       (model?'<Section N="Property">'+prop('BlockId',model.id)+prop('BlockType',model.kind)+'</Section>':'')+
-       '<Shapes>'+(model||isImplicit?blockShapes(items,model??{kind:'special'}):items).map(o=>leaf(o,box[0],box[3])).join('')+'</Shapes>');
+     const [textCells,textSections,text]=nativeText(caption,box,Infinity);
+     content+=shape('Group',name,()=>transform(box,0,height)+cell('SelectMode',1)+(caption?cell('IsTextEditTarget',1):'')+
+       textCells+textSections+blockData(model)+text+
+       '<Shapes>'+geometry.map(o=>leaf(o,box[0],box[3])).join('')+'</Shapes>');
    }
    return '<PageContents'+documentAttrs+'><Shapes>'+content+'</Shapes></PageContents>';
  }
