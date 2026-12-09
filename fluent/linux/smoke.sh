@@ -5,7 +5,8 @@ cd "${1:?Usage: smoke.sh <extracted-linux-bundle>}"
 unset DISPLAY WAYLAND_DISPLAY
 out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT HUP INT TERM
-./scratchdrom-cli --help | grep -F 'local CLI (protocol 1)'
+./scratchdrom-cli --help > "$out/help.txt" || { cat "$out/help.txt"; exit 1; }
+grep -F 'local CLI (protocol 1)' "$out/help.txt"
 ./scratchdrom-cli schema > "$out/schema.json"
 ./scratchdrom-cli apply --request skills/scratchdrom/references/timing-example.json --dry-run
 ./scratchdrom --cli apply --request skills/scratchdrom/references/timing-example.json --out "$out/diagram.json"

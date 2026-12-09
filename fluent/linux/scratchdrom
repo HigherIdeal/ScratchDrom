@@ -7,6 +7,9 @@ if [ "${1-}" = --cli ] && [ -z "${DISPLAY-}${WAYLAND_DISPLAY-}" ]; then
     printf '%s\n' '{"protocol":1,"ok":false,"error":{"code":"DISPLAY_UNAVAILABLE","message":"Headless Linux requires xorg-x11-server-Xvfb and xorg-x11-xauth."}}'
     exit 1
   fi
-  exec xvfb-run -a --server-args="-screen 0 1440x900x24 -nolisten tcp" "$bin" "$@"
+  # EL8 xvfb-run merges stderr into stdout. Preserve the CLI JSON stream.
+  exec 3>&2
+  exec xvfb-run -a --server-args="-screen 0 1440x900x24 -nolisten tcp" \
+    sh -c 'exec "$@" 2>&3 3>&-' scratchdrom-xvfb "$bin" "$@"
 fi
 exec "$bin" "$@"

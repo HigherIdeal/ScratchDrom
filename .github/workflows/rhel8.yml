@@ -29,7 +29,7 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/scratchdrom"
           unzip -q fluent/windows/out/ScratchDrom-*-RHEL8-x64.zip -d "$RUNNER_TEMP/scratchdrom"
-          docker run --rm --security-opt seccomp=unconfined --security-opt apparmor=unconfined \
+          docker run --rm --cap-add SYS_ADMIN --ulimit core=0 --security-opt seccomp=unconfined --security-opt apparmor=unconfined \
             -v "$RUNNER_TEMP/scratchdrom:/release:ro" -v "$PWD/fluent/linux/smoke.sh:/smoke.sh:ro" \
             rockylinux:8 /bin/bash -ec '
               dnf -qy --setopt=install_weak_deps=False install gtk3 nss alsa-lib mesa-libgbm \
@@ -37,7 +37,7 @@ jobs:
                 xorg-x11-server-Xvfb xorg-x11-xauth python3
               home=$(mktemp -d)
               chown nobody:nobody "$home"
-              runuser -u nobody -- env HOME="$home" /bin/sh /smoke.sh /release/ScratchDrom-*
+              runuser -u nobody -- env ELECTRON_ENABLE_LOGGING=1 HOME="$home" /bin/sh /smoke.sh /release/ScratchDrom-*
             '
       - uses: actions/upload-artifact@v4
         with:
