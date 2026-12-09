@@ -93,6 +93,16 @@ with TemporaryDirectory(prefix="sd-groups-") as folder, sync_playwright() as pw:
     open_project(dense)
     p.locator("#toggle-preview").click()
     check_span("a",0,2)
+    grouped_add=p.locator('[data-add-group="a"]')
+    root_add=p.locator('[data-add-root]')
+    assert grouped_add.bounding_box()["width"]>=30
+    assert root_add.bounding_box()["width"]>=p.locator(".root-add .name").bounding_box()["width"]-10
+    root_add.click(position={"x":4,"y":12})
+    expect(p.locator('[data-add-kind="group"]')).to_be_visible()
+    p.keyboard.press("Escape")
+    grouped_add.click(position={"x":4,"y":12})
+    expect(p.locator('[data-add-kind="signal"]')).to_be_visible()
+    p.keyboard.press("Escape")
     short=check_span("b",5,6)
     drag(grip(3),card("b"))
     names(["a1","a2","c1","r2","b1","b2","r1"],["a","a","c",None,"b","b","b"])
