@@ -2,6 +2,12 @@
 'use strict';
 const $ = s => document.querySelector(s), NS='http://www.w3.org/2000/svg';
 const board=$('#board'), scroller=$('#scroller'), pop=$('#popover'), rail=$('#rail'), trash=$('#drop-trash'), tile=$('#drag-tile'), format=$('#format-popover'), lanePanel=$('#lane-panel');
+const theme=$('#theme'),root=document.documentElement;
+theme.value=root.dataset.theme==='dark'?'dark':'light';
+theme.onchange=()=>{
+ root.dataset.theme=theme.value;
+ try{localStorage.setItem('scratchdrom.theme',theme.value)}catch{}
+};
 const copy=x=>structuredClone(x), esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const limit=(v,a,b)=>Math.max(a,Math.min(b,v)), valid=(x,a,b,f)=>Number.isFinite(+x)?limit(+x,a,b):f, R=54;
 const kinds={clock:['클럭','M2 17H5V6H11V17H17V6H22'],signal:['신호','M2 17H7V7H15V17H22'],bus:['데이터 버스','M1 12L5 6H18L23 12L18 18H5Z M8 12H16'],special:['특수 신호','M3 6L14 17M14 6L3 17M17 15H22'],pwl:["PWL 신호",'M2 17H6L11 6H16L22 15'],text:['텍스트 상자','M2 4H22V20H2Z M7 8H17M12 8V17M10 17H14'],arrow:['화살표','M3 18H10Q16 18 16 11V5M12 9L16 5L20 9']};
@@ -464,6 +470,12 @@ function drawOverlay(draft=gesture?.destination?.arrow&&!gesture.inTrash?gesture
  n.replaceChildren();back.replaceChildren();
  ScratchNotes.draw(back,st,geo,{layer:'back',replace});
  ScratchNotes.draw(n,st,geo,{layer:'front',replace,draft});
+ for(const layer of [n,back])for(const part of layer.querySelectorAll('[data-kind="arrow"] [stroke], [data-kind="arrow"] [fill]')){
+  for(const attr of ['stroke','fill']){
+   const color=part.getAttribute(attr);
+   if(/^#[0-9a-f]{6}$/i.test(color)&&(attr!=='stroke'||!part.matches('text[paint-order]')))part.style.setProperty('--dark-arrow-'+attr,'color-mix(in srgb,'+color+' 50%,#d2e4fa)');
+  }
+ }
  function dot(p,r,cls){
   const [cx,cy]=ScratchNotes.xy({lane:p.i,time:p.time,offset:p.offset},geo);
   const e=document.createElementNS(NS,'circle');
@@ -1285,12 +1297,14 @@ function previewMenu(e,source,project){
  const d=e.target.ownerDocument,w=d.defaultView;
  d.querySelector('.preview-copy-menu')?.dismiss();
  const host=d.createElement('div');
+ const palette=w.getComputedStyle(d.documentElement);
+ const themeValue=(name,fallback)=>palette.getPropertyValue(name).trim()||fallback;
  host.className='preview-copy-menu';host.setAttribute('role','menu');host.setAttribute('aria-label','미리보기 복사 형식');
- Object.assign(host.style,{position:'fixed',zIndex:40,background:'#fff',color:'#252b36',padding:'4px',border:'1px solid #a8a39a',borderRadius:'6px',boxShadow:'0 12px 30px #30281722,0 2px 6px #30281712',minWidth:'165px',display:'grid'});
+ Object.assign(host.style,{position:'fixed',zIndex:40,background:themeValue('--control','#fff'),color:themeValue('--ink','#252b36'),padding:'4px',border:'1px solid '+themeValue('--edge','#aab3bf'),borderRadius:'6px',boxShadow:themeValue('--shadow','0 12px 30px #30281722,0 2px 6px #30281712'),minWidth:'165px',display:'grid'});
  for(const [t,label] of Object.entries(copyTypes)){
   const b=d.createElement('button');b.type='button';b.setAttribute('role','menuitemradio');
   b.setAttribute('aria-checked',String(copyFormat===t));b.setAttribute('aria-label',label+' 복사');b.textContent=(copyFormat===t?'✓  ':'　 ')+label+' 복사';
-  Object.assign(b.style,{textAlign:'left',padding:'8px',background:t===copyFormat?'#e6edf5':'#fff',color:'#212120',border:0,borderRadius:'4px',cursor:'pointer',font:'inherit'});
+  Object.assign(b.style,{textAlign:'left',padding:'8px',background:t===copyFormat?themeValue('--accent-bg','#e8f0fb'):themeValue('--control','#fff'),color:themeValue('--ink','#252b36'),border:0,borderRadius:'4px',cursor:'pointer',font:'inherit'});
   b.onclick=()=>{close();setCopyFormat(t);copyPreview(t,source,project)};
   host.append(b);
  }
@@ -1328,7 +1342,9 @@ $('#popout').onclick=()=>{
  try{
   const w=window.open('','ScratchDrom_Preview','popup,width=1200,height=780');
   if(w){
-   const d=w.document;d.open();d.write('<!doctype html><html lang="ko"><meta charset="utf-8"><title>ScratchDrom 미리보기</title><style>html{height:100%}body{margin:0;background:#f9f7f2;color:#252b36;overflow:hidden;font:13px system-ui}.surface{position:fixed;inset:0;overflow:hidden;cursor:grab;touch-action:none}#sheet{position:absolute;top:0;left:0;transform-origin:0 0;background:white;border:1px solid #d0c9be;border-radius:4px;box-shadow:0 3px 12px #30281715;padding:12px}aside{position:fixed;right:10px;bottom:10px;color:#555e6a;background:#fffdfa;border:1px solid #d0c9be;padding:6px 8px;border-radius:6px;box-shadow:0 3px 12px #30281715;pointer-events:none}</style><div class="surface"><div id="sheet"></div></div><aside id="popout-copy-status" role="status">Ctrl+휠로 확대·축소 · 드래그로 이동 · 우클릭으로 복사 형식 선택</aside>');d.close();
+   const d=w.document;d.open();d.write('<!doctype html><html lang="ko"><meta charset="utf-8"><title>ScratchDrom 미리보기</title><style>html{height:100%}body{margin:0;background:var(--app,#f7f8fa);color:var(--ink,#252a33);overflow:hidden;font:13px system-ui}.surface{position:fixed;inset:0;overflow:hidden;cursor:grab;touch-action:none}#sheet{position:absolute;top:0;left:0;transform-origin:0 0;background:white;border:1px solid #d0c9be;border-radius:4px;box-shadow:0 3px 12px #30281715;padding:12px}aside{position:fixed;right:10px;bottom:10px;color:var(--muted,#555e6a);background:var(--control,#fff);border:1px solid var(--edge,#aab3bf);padding:6px 8px;border-radius:6px;box-shadow:var(--shadow);pointer-events:none}</style><div class="surface"><div id="sheet"></div></div><aside id="popout-copy-status" role="status">Ctrl+휠로 확대·축소 · 드래그로 이동 · 우클릭으로 복사 형식 선택</aside>');d.close();
+   const chromeTheme=getComputedStyle(root);
+   for(const key of ['--app','--control','--ink','--muted','--edge','--accent-bg','--shadow'])d.documentElement.style.setProperty(key,chromeTheme.getPropertyValue(key));
    mountPreview(d.querySelector('.surface'),d.querySelector('#sheet'),source,project);
    try{w.focus()}catch{}
    return;

@@ -402,4 +402,19 @@ with TemporaryDirectory(prefix="sd307-gui-") as temporary, sync_playwright() as 
                 p2 = visual.locator("#popover").bounding_box()
                 assert p1["x"] == p2["x"] and p1["y"] == p2["y"], (p1,p2)
         print(f"PASS blank+dense {width}×{height}, first row y={dims['firstY']:.0f}, top band={dims['top']:.0f}px, aligned seams/tool rail")
+    theme_page = browser.new_page()
+    theme_page.goto((temp / "ScratchDrom-Fluent-Prototype.html").as_uri())
+    theme = theme_page.locator('#theme')
+    assert theme.input_value() == 'light'
+    theme_page.locator('#file').set_input_files({"name":"theme.json","mimeType":"application/json","buffer":json.dumps(project).encode()})
+    theme.select_option('dark')
+    expect(theme_page.locator('html')).to_have_attribute('data-theme','dark')
+    assert theme_page.locator('#WaveDrom_Display_0').evaluate("e=>getComputedStyle(e).backgroundColor") == 'rgb(255, 255, 255)'
+    theme_page.reload()
+    assert theme.input_value() == 'dark'
+    theme.select_option('light')
+    theme_page.reload()
+    assert theme.input_value() == 'light'
+    theme_page.close()
+    print("PASS Light/Dark persistence and white waveform artwork")
     assert not errors, errors

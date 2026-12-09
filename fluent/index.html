@@ -1,5 +1,6 @@
 <!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ScratchDrom</title><meta name="application-version" content="__APP_VERSION__">
+<script>try{if(localStorage.getItem('scratchdrom.theme')==='dark')document.documentElement.dataset.theme='dark'}catch{}</script>
 <style>
 :root{font:14px 'Segoe UI Variable','Segoe UI','Malgun Gothic',system-ui,sans-serif;color:#252b36;background:#f9f7f2;--blue:#355579;--accent-bg:#e8eef8;--muted:#555e6a;--surface:#fffdfa;--panel:#f8f3e9;--gutter:#fcf8f0;--hover:#f6f3eb;--edge:#a8a39a;--line:#d0c9be;--grid:#ccc5b8;--minor-grid:#f0ede7;--shadow:0 12px 30px #30281722,0 2px 6px #30281712;--sheet-shadow:0 3px 12px #30281715,0 1px 2px #3028170f;--control-shadow:0 1px 2px #3028171a;--row:54px;--label:146px;--rail:64px;--s4:4px;--s8:8px;--s12:12px;--radius:6px;--timeline-head:36px;--ruler:28px;--grip:22px}
 *{box-sizing:border-box}body{height:100dvh;margin:0;display:grid;grid-template-rows:40px 40px minmax(250px,1fr) auto 24px;min-width:480px}button,input,select{font:inherit}button{color:inherit;background:white;border:1px solid var(--line);border-radius:var(--radius);padding:5px 10px;cursor:pointer}button:hover{background:var(--hover);border-color:var(--edge)}button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--blue);outline-offset:2px}button[aria-pressed=true]{background:var(--accent-bg);color:var(--blue);border-color:var(--blue)}button:disabled,.primary:disabled{opacity:1;cursor:default;background:var(--surface);color:#686971;border-color:var(--line)}.primary{background:var(--blue);color:white;border-color:var(--blue)}.primary:hover:not(:disabled){background:#294467;border-color:#294467}.titlebar,.commands,.section-bar,.status{display:flex;align-items:center;gap:var(--s8);padding:0 var(--s12);border-bottom:1px solid var(--line)}.titlebar{background:var(--surface)}.titlebar h1{font-size:17px;margin:0}.titlebar #name{max-width:240px;margin-left:auto;background:white;border:1px solid var(--line);border-radius:var(--radius);padding:5px 9px;text-align:left}.muted{color:var(--muted)}.commands{background:#fff;border-bottom-color:var(--line)}.commands>button:not(:disabled),.commands .primary:not(:disabled),.preview .section-bar>button:not(:disabled),.preview-display summary{box-shadow:var(--control-shadow)}.section-bar{background:var(--surface)}.space{flex:1}.commands label{display:flex;align-items:center;gap:4px}.commands select,.popover select,.popover input{color:inherit;background:white;border:1px solid var(--line);border-radius:var(--radius);padding:5px;min-width:0}.commands .menu{position:relative}.menu-panel{position:absolute;top:calc(100% + 5px);right:0;z-index:8;background:white;padding:6px;border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);min-width:148px}.menu-panel button{display:block;text-align:left;width:100%;border:0}
@@ -93,8 +94,49 @@
 :is(.group-card,#ungroup-target)[data-drop-hot]{background:var(--accent-bg);border-color:var(--blue);outline:2px solid var(--blue);outline-offset:-2px;color:var(--blue)}
 #ungroup-target[data-drop-hot]{background:#ffe5ea;border-color:#b42d4b;outline-color:#b42d4b;color:#842137}
 @media(max-height:670px){#preview-wrap{height:clamp(88px,var(--preview-h,18dvh),55dvh)}.wave-tools{gap:2px}.rail .wave-tools>button{height:30px}.rail .wave-tools svg.icon{width:20px;height:20px}}
+
+/* App palette; preview artwork always stays on white paper. */
+:root{color-scheme:light;--ink:#252a33;--app:#f7f8fa;--canvas:#fff;--control:#fff;--surface:#fbfcfe;--panel:#f3f5f8;--gutter:#f7f8fb;--hover:#edf1f6;--edge:#aab3bf;--line:#d5dbe3;--grid:#ccd3dc;--minor-grid:#eff2f6;--blue:#285da4;--accent-bg:#e8f0fb;--primary:#285da4;--primary-hover:#214d89}
+:root[data-theme=dark]{color-scheme:dark;--ink:#e0e3e8;--app:#191b20;--canvas:#1e2025;--control:#2b2e36;--surface:#24262d;--panel:#23252b;--gutter:#24272e;--hover:#353945;--edge:#555b68;--line:#3b404b;--grid:#414652;--minor-grid:#2a2d35;--muted:#adb6c2;--blue:#79b6f2;--accent-bg:#233a53;--primary:#245a93;--primary-hover:#2b69aa;--shadow:0 12px 30px #0007,0 2px 6px #0005;--sheet-shadow:0 3px 12px #0005;--control-shadow:0 1px 2px #0005}
+:root{background:var(--app);color:var(--ink)}
+:is(.workspace,.scroller,.lane,.row-gap,.top-band,.row-gap .track,.top-band .track,.root-add .track,.blank-canvas .track){background-color:var(--canvas)}
+button,.commands,.titlebar #name,.commands select,.popover,.popover select,.popover input,.menu-panel,.rail button,.group-bar [data-add-group],.name [data-add-group],.name [data-add-root],#add-menu,.preview-display-panel,.format-popover,.lane-panel label :is(select,textarea,input),#drag-tile,.inline-caption,#preview-dialog header{background-color:var(--control)}
+.titlebar #name,.titlebar #theme,.inline-caption,.name .diff-names button{color:var(--ink)}
+.titlebar #theme{background:var(--control);border:1px solid var(--line);border-radius:var(--radius);padding:5px 6px}
+@media(max-width:600px){.titlebar #name{min-width:0}}
+button[aria-pressed=true],.rail button[aria-pressed=true],.rail button:active{background-color:var(--accent-bg)}
+button:disabled,.primary:disabled{color:var(--muted);background:var(--surface)}
+.primary{background:var(--primary);border-color:var(--primary)}
+.primary:hover:not(:disabled){background:var(--primary-hover);border-color:var(--primary-hover)}
+.name :is([data-remove],.row-grip,.diff-names button){background-color:transparent}
+.name :is([data-remove],.row-grip,.diff-names button):hover{background-color:var(--hover)}
+.group-bar,.empty-group-card,.app-version{background:var(--panel);color:var(--ink)}
+.group-card[data-group-selected]{background:var(--accent-bg)}
+.group-card .group-label{background:transparent}
+.group-card .group-label:hover{background:var(--hover)}
+.app-version{color:var(--muted)}
+.row-gap .track::after{border-top-color:var(--edge)}
+.row-gap .gap-target{background:var(--control);border-color:var(--edge);box-shadow:inset 0 1px var(--control),var(--control-shadow)}
+.row-gap .gap-target:hover,.row-gap .gap-target:focus-visible{border-color:var(--blue);background:var(--accent-bg)}
+.gap-target::after{border-color:var(--muted)}
+.preview #split{background:var(--panel)}
+.preview #split:before{background:var(--muted)}
+#WaveDrom_Display_0,#preview-sheet{color:#252a33;background:#fff;color-scheme:light}
+#WaveDrom_Display_0.empty{background:var(--surface);color:var(--muted)}
+[data-theme=dark] .block{box-shadow:inset 0 1px #ffffff14,0 1px 2px #0005}
+[data-theme=dark] .block[data-kind=clock]{background:#343944;color:#e4eaf4;border-color:#737f92}
+[data-theme=dark] .block[data-kind=signal]{background:#42394f;color:#f0e5fc;border-color:#8976a0}
+[data-theme=dark] .block[data-kind=special]{background:#423c37;color:#f7e8d9;border-color:#8d7d70}
+[data-theme=dark] .block[data-kind=bus]{background:color-mix(in srgb,var(--bus,#b9e0ff) 32%,#242933);color:#fff;border-color:color-mix(in srgb,var(--bus,#b9e0ff) 68%,#323846)}
+[data-theme=dark] #notes [fill="#fffbeb"]{fill:#393426}
+[data-theme=dark] #notes [data-kind=text]:has(>rect[fill="#fffbeb"]) >text:is([fill="#263141"],[fill="#1768ce"]){fill:#c9dff7}
+[data-theme=dark] #notes [data-kind=text]:has(>rect[fill="#fffbeb"]) >rect:is([stroke="#263141"],[stroke="#1768ce"]){stroke:#a4c6ed}
+[data-theme=dark] :is(#notes,#notes-back) [data-kind=arrow] [style*="--dark-arrow-stroke"]{stroke:var(--dark-arrow-stroke)}
+[data-theme=dark] :is(#notes,#notes-back) [data-kind=arrow] [style*="--dark-arrow-fill"]{fill:var(--dark-arrow-fill)}
+[data-theme=dark] #notes [stroke="#634caa"]{stroke:#b09de4}
+[data-theme=dark] :is(#notes,#notes-back) text[paint-order]{stroke:var(--canvas)}
 </style>
-<header class="titlebar"><span id="brand" style="color:var(--blue)"></span><h1>ScratchDrom</h1><span class="app-version" aria-label="앱 버전">v__APP_VERSION__</span><input id="name" aria-label="프로젝트 이름" value="제목 없는 타이밍도"></header>
+<header class="titlebar"><span id="brand" style="color:var(--blue)"></span><h1>ScratchDrom</h1><span class="app-version" aria-label="앱 버전">v__APP_VERSION__</span><input id="name" aria-label="프로젝트 이름" value="제목 없는 타이밍도"><select id="theme" aria-label="색 테마"><option value="light">Light</option><option value="dark">Dark</option></select></header>
 <nav class="commands" aria-label="프로젝트"><button id="new">새로 만들기</button><button id="open">열기</button><button id="save">저장</button><input type="file" id="file" accept=".json" hidden><button id="undo" title="실행 취소 (Ctrl+Z)">↶</button><button id="redo" title="다시 실행 (Ctrl+Shift+Z)">↷</button><span class="space"></span><label><span class="long">격자</span><select id="snap" aria-label="격자 간격"><option value="1">1 T</option><option value=".5">½ T</option><option value=".25">¼ T</option><option value=".125" selected>⅛ T</option><option value=".0625">¹⁄₁₆ T</option></select></label><label><select id="zoom" aria-label="타임라인 확대·축소"><option value="72">75%</option><option value="96" selected>100%</option><option value="144">150%</option><option value="192">200%</option></select></label><div class="menu"><button id="exports" type="button" class="primary" aria-expanded="false">내보내기 ▾</button><div class="menu-panel" id="export-menu" hidden><button data-export="png">PNG 이미지</button><button data-export="svg">SVG 이미지</button><button data-export="vsdx">편집 가능한 Visio (.vsdx)</button><button data-export="json">WaveJSON</button></div></div></nav>
 <main class="workspace"><header class="section-bar" id="timeline-bar"><strong>타임라인</strong><span id="timeline-hint" class="muted">＋로 신호·그룹 추가 · 도구를 행에 끌어 배치</span><span class="space"></span><span id="ungroup-target" hidden>그룹 밖으로</span></header><aside class="rail" aria-label="타이밍도 도구"><div class="rail-label">도구</div><div id="rail" class="wave-tools"></div></aside><section class="editor" aria-label="편집기"><div class="scroller" id="scroller"><div class="board" id="board" tabindex="-1" aria-label="타임라인 격자"></div></div></section><div id="drop-trash" hidden aria-hidden="true">여기에 놓아 삭제</div><div id="drag-tile" hidden aria-hidden="true"></div><div class="popover" id="popover" hidden></div><aside class="popover lane-panel" id="lane-panel" aria-label="신호 구성" hidden></aside></main>
 <section class="preview" aria-label="WaveDrom 미리보기"><div id="split" title="드래그하여 미리보기 높이 조절"></div><div class="section-bar"><strong>WaveDrom 미리보기</strong><span class="space"></span><details class="preview-display"><summary>파형 표시</summary><div class="preview-display-panel"><label>신호 이름 크기 (pt)<input id="signal-font-pt" type="number" min="6" max="24" step=".5" placeholder="기본"></label><label>신호 행 간격 (pt)<input id="signal-gap-pt" type="number" min="0" max="36" step=".5" placeholder="7.5"></label><button id="reset-display" type="button">기본값으로</button></div></details><button id="copy-png">PNG 복사</button><button id="popout">새 창에서 보기</button><button id="toggle-preview" aria-expanded="true">접기</button></div><div id="preview-wrap"><div id="WaveDrom_Display_0"></div></div></section>
