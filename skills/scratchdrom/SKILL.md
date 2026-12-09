@@ -1,48 +1,41 @@
 ---
 name: scratchdrom
-description: Convert an agreed timing specification into editable ScratchDrom JSON and PNG/SVG in one pass. Use for digital timing diagrams, clock division and phase, differential clocks, data buses, X/Hi-Z, setup/hold annotations, and precise edits of existing diagrams.
+description: Create or edit timing diagrams with the local ScratchDrom CLI. Use for exact clock/divider/phase and bus timing, differential CK, X and Hi-Z, setup/hold, and editable JSON plus PNG, SVG, or Visio output.
 ---
 
-# ScratchDrom: plan first, render once
+# ScratchDrom: decide timing, then export once
 
-Build a timing model before asking ScratchDrom to draw. Never use the rendered image as a scratchpad for choosing timing, guessing signal intent, or repeatedly tweaking layout. The user agrees to missing **electrical or timing facts**, not routine drawing choices.
+**Fast path:** with a known compatible CLI, a new diagram, and all required timing facts, write one request, run `apply --out`, then run one `export` per requested format. Do not probe tools, sketch throwaway images, or ask for cosmetic choices on this path.
 
-## 1. Read the input and discover the installed CLI
+## 1. Resolve only material facts
 
-- Use the local ScratchDrom 3.2+ CLI. Linux: `/path/to/scratchdrom-cli`. Windows: pass `--cli` first to `ScratchDrom.exe` using an argument array, or use the unpacked `scratchdrom-cli.cmd` in a Windows shell. Read `--help` if the executable is unclear.
-- Run `schema` once per job; JSON `data` is authoritative for supported options, enums and defaults. Do not invent CLI or MCP operations. For an existing diagram, run `inspect --project input.json` and preserve stable IDs, timing, labels, group and styling outside the requested edit. A reference image is evidence for visible order/shape, not unlabeled numerical timing.
-- Keep diagram inputs and outputs local. The CLI does not call an AI API. Do not install anything, change system security, or transmit design data to an external service to make the diagram.
+Use the user's description, labeled reference, and editable project first. Before writing a spec-faithful request, ask at most one grouped question covering **only** the unresolved items that would change the result:
 
-## 2. Ask only for what changes the meaning
-
-Use the user's request, attached evidence, and existing project before asking. If any of the following is unresolved **and matters to the requested result**, ask the remaining questions together in one short message. Offer alternatives only when they are meaningful; label any proposed timing assumptions.
-
-| Priority | Confirm before encoding | When no question is needed |
+| Priority | Confirm when missing and material | Safe default or stop rule |
 |---|---|---|
-| 1. Time reference | What is 1T? Where is time zero? Which event/edge anchors the drawing? Clarify the reference clock if several rates are named, or the exact physical unit when ns/ps values must be converted. | A single clock with a cycle-only request can be the 1T reference; a conceptual example can start at 0T. Do not assume an unknown MHz value. |
-| 2. Sampling and order | Which clock and which edge launches or samples each important transfer? Ask rising/falling/both only when the distinction affects the requested diagram. Confirm who drives the bus if turnarounds depend on it. | Use edge/order explicitly given or already visible in the editable project. If the request is just to draw clocks, no need to invent a sample event. |
-| 3. Values and boundaries | Confirm the meaningful lane names, data order, active level, delay/phase direction and amount, or whether an interval is Unknown, Hi-Z, or held when those change the interpretation. For setup/hold, distinguish exact spec values from an illustration. | Cosmetic labels may use simple names such as CK and DQ. A user asking for a toy example authorizes illustrative timings; state them. Leave unspecified occupancy blank unless the user actually means X, Hi-Z, or hold. |
-| 4. Deliverable | Ask only if the requested format is ambiguous in a way that matters to downstream work. | Default: PNG for sharing and editable project JSON for revision. SVG instead of PNG when a vector figure is requested; both only if requested. Existing files are never overwritten by default. |
+| Time base | Which clock defines 1T? Where is 0T? What unit converts a physical delay? | One named clock can define 1T in a cycle-only diagram. Do not invent MHz, ns, or unlabeled intervals from a reference image. |
+| Launch and capture | Which clock and edge (rising, falling, or both) drive or sample the named event? | No sampling edge is needed to draw clocks alone. A drawn edge arrow is not a sample instruction. |
+| Data and state | Values/order, meaningful boundaries, active level, signed timing relationship, bus owner when needed, and X vs Z vs hold. | Blank means not drawn. X is Unknown; Z is Hi-Z; hold extends the previous value. Do not equate them. |
+| Output | Ask only if downstream use is genuinely ambiguous. | Editable JSON + PNG; SVG replaces PNG for a requested vector image; VSDX for editable Visio shapes. Existing files are not overwritten. |
 
-Proceed without asking when the request is complete. For an illustrative diagram, choose reasonable timings once and disclose them as illustrative; do not pass them off as a protocol requirement. For a spec-faithful diagram, stop before exporting if missing facts would materially change the waveform. Never infer precise timings from a screenshot without a labeled axis or trustworthy source.
+If the user asked for an **illustration**, choose any missing illustrative timings once, disclose them, and proceed. If they asked for a **faithful reconstruction**, do not resolve an unknown timing by guessing. An unlabeled screenshot establishes topology and ordering, not precise measurements.
 
-## 3. Lock the timing model and generate one request
+## 2. Compile one request from a timing table
 
-1. Write a compact working timing table: reference 1T; window 0..END; named events; one row per signal with chronological intervals `[start,end)`, kind/value, and launch/sample references. Identify intentional blanks, X, Hi-Z, and holds separately. Any requested annotation refers back to these same events.
-2. Use one shared T axis. Rate never rescales that axis. Use named marks for repeated events and relative expressions such as `"READ+1/8T"`. Endpoints that include the delay must use `phase:0`; use a nonzero phase only when expressing the whole block's delay separately. Label if values are illustrative.
-3. Map the table to a strict UTF‑8 JSON request with exactly `protocol`, optional `name`, `end`, optional `marks`, and `ops`. On a new project, include `end` and create rows before blocks, then arrows. Do not add semantic explanation fields to the request. When editing, pass the original via `--project` and write a new file.
-4. Before writing the request, verify the final (phase-adjusted) positions: every block inside the window, no overlap between waveform blocks on the same row, shared events aligned across rows, every expected transition accounted for. Ensure edge arrows are not confused with explicit timing annotations. For short intervals, reserve annotation space above/below the relevant lane and keep labels short; never move a timestamp to make room. See [defaults and examples](references/one-pass.md) for the exact mappings and two runnable examples.
+1. Fix a shared T axis and the window, then list absolute events and each row's chronological half-open intervals `[start,end)`. Put annotations on the **same** marked events as the waveform. Never shift time merely to fit a label.
+2. Check same-row waveform overlap, required state coverage, and phase-adjusted start/end bounds before writing. Prefer named marks for repeated events. A delay encoded into endpoints must not also be encoded as `phase`. The frequency multiplier never changes base 1T.
+3. Write strict UTF-8 JSON with only `protocol:1`, optional `name`, `end` (required for a new diagram), optional `marks`, and `ops`. Create rows before their blocks. Preserve untouched rows, stable IDs, and styles during edits. For operations and verified options, open only the relevant section of [the reference](references/one-pass.md).
+4. No need to look up `schema` for known baseline operations on a known compatible release. If the installed version is unknown or the request uses a newer/different operation, call `schema` once for that installation; its JSON `data` wins over examples. For edits, read the incoming native project once (prefer `inspect --project` when its normalized state is not already available). Do not read back a newly compiled request. The [rapid fixture](references/rapid-example.json) is already complete; use it as a structural template, not an electrical specification.
 
-## 4. Validate and render once per requested format
+## 3. Run the minimal export pipeline
 
-Run these commands in a writable output folder with unique filenames. Substitute the platform runner above, use a process argument array when available, and quote paths in shells.
+Linux: `./scratchdrom-cli`. Windows: use the unpacked `scratchdrom-cli.cmd` in a Windows shell, or pass `--cli` first to `ScratchDrom.exe`. Use an argument array if available, unique filenames, and separately captured stdout and stderr. Keep the input and compilation local; the CLI does not need an API key or an external service.
 
 ```sh
-scratchdrom-cli apply --request edits.json --dry-run
-scratchdrom-cli apply --request edits.json --out diagram.json
-scratchdrom-cli export --project diagram.json --out diagram.png
+scratchdrom-cli apply --request request.json --out result.json
+scratchdrom-cli export --project result.json --out result.png
 ```
 
-If the user requests only the edit request, return the validated request JSON and stop without exporting. Otherwise, do not export an image before validation passes. For edits, add `--project input.json` to both apply commands. For SVG change the export extension to `.svg`. Run one export per requested format, not one export per guess. On error, correct the specific request or filesystem error reported by the tool; if the correction would change the agreed timing, ask rather than guessing. If an exported waveform contradicts the validated request, report the discrepancy rather than re-designing the timing to make the picture look right.
-
-Trust success only when the exit status and JSON `ok` agree and the returned `path` exists with the expected format and nonzero `bytes`. Return the verified absolute path(s), including the editable JSON. Image inspection, when available, is a final verification step only; it is not required for text-only agents. State only assumptions a reader could otherwise mistake for user-provided facts.
+- `apply --out` validates the whole request before it atomically publishes the project. **Do not run a redundant `--dry-run` first.** For request-only/check-only work, use `apply --request request.json --dry-run` instead and stop. Add `--project source.json` to `apply` for existing projects; write the result to a new path.
+- Only export after successful apply. For two requested formats, export each once from the same JSON. For an editable project only, stop after apply. No image generation or image reading is needed to infer the timing.
+- Check CLI exit status and JSON `ok`; check each returned absolute `path` exists. For exports, check positive `bytes` and expected format. Report editable JSON and requested output paths, plus material assumptions. Optional final visual inspection is read-only. If the renderer contradicts validated input, report the mismatch. Correct only a specific validation or filesystem error; never silently change electrical intent.

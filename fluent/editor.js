@@ -33,7 +33,7 @@ const anchorKeys=['left','right','center','top','bottom'];
 let arrowHover=null;
 function status(s){$('#status').textContent=s}
 const toolDefaults={};
-function defaults(kind){return {kind,border:null,len:kind==='clock'?4:1,phase:0,freq:1,duty:50,negative:false,edge:true,...(kind==='clock'?{clockShape:'square',slew:ScratchTiming.DEFAULT_SLEW,differential:false,dash:'none'}:null),value:({bus:'A6',signal:'1',special:'x',text:"text"})[kind]||'',color:5,...(kind==='bus'?{fill:null}:kind==='text'?{ink:'#263141',fill:null}:kind==='pwl'?{ink:'#634caa'}:null),from:0,to:1,style:'straight',heads:'end',label:'',...(kind==='arrow'?{ink:'#344b66',lineStyle:'solid',order:'front',magnet:'snap',bend:-.45}:null),...(kind==='special'?{zStyle:'slope'}:null)}}
+function defaults(kind){return {kind,border:null,len:kind==='clock'?4:1,phase:0,freq:1,duty:50,negative:false,edge:true,...(kind==='clock'?{clockShape:'square',slew:ScratchTiming.DEFAULT_SLEW,differential:false,dash:'none',diffMode:'clock'}:kind==='signal'?{slew:0}:null),value:({bus:'A6',signal:'1',special:'x',text:"text"})[kind]||'',color:5,...(kind==='bus'?{fill:null,eye:false,subEye:null}:kind==='text'?{ink:'#263141',fill:null}:kind==='pwl'?{ink:'#634caa'}:null),from:0,to:1,style:'straight',heads:'end',label:'',...(kind==='arrow'?{ink:'#344b66',lineStyle:'solid',order:'front',magnet:'snap',bend:-.45}:null),...(kind==='special'?{zStyle:'slope'}:null)}}
 function rememberTool(kind,item){
  const keys=kind==='arrow'?arrowFields:Object.keys(defaults(kind));
  toolDefaults[kind]=Object.fromEntries(keys.map(k=>[k,item[k]]));
@@ -149,13 +149,20 @@ function paintOptions(){
   +'<div class="muted" style="margin-top:4px">분주비</div><div class="rates">'+freqs.map((v,i)=>'<button data-rate="'+v+'" aria-pressed="'+(v===o.freq)+'">'+rateLabels[i]+'</button>').join('')+'</div>'
   +fld("Duty (%)",inp('duty',o.duty,'number','min="1" max="99" step="1"'))
   +fld('클럭 출력',opts('differential',!!o.differential,[['false','단일'],['true','차동 · CK_t / CK_c']]))
+  +(o.differential?fld('차동 구간',opts('diffMode',o.diffMode||'clock',[['clock','클럭 토글'],['high','둘 다 High'],['low','둘 다 Low'],['mesh','Unknown 격자']])):'')
   +fld('파형',opts('clockShape',o.clockShape,[['square','직각'],['slew','완만한 상승·하강']]))
   +(o.clockShape==='slew'?fld('전이 폭 (기준 1T의 %)',inp('slew',o.slew,'number','min="1" max="45" step="1"')):'')
   +fld('선 스타일',opts('dash',o.dash,o.differential?[['none','둘 다 실선'],['t','CK_t만 점선'],['c','CK_c만 점선'],['both','둘 다 점선']]:[['none','실선'],['t','점선']]))
   +fld("Edge 화살표",inp('edge',o.edge,'checkbox'));
  }
- if(k==='signal')body=fld('신호 레벨',opts('value',o.value,[['0','낮음 (0)'],['1','높음 (1)']]));
+ if(k==='signal')body=fld('신호 레벨',opts('value',o.value,[['0','낮음 (0)'],['1','높음 (1)']]))
+  +fld('전이 폭 (기준 1T의 %)',inp('slew',o.slew??0,'number','min="0" max="100" step="1"'));
  if(k==='bus')body=fld('데이터 값',optText('value',o.value))
+  +fld('데이터 Eye',inp('eye',!!o.eye,'checkbox'))
+  +(o.eye?fld('하위 Eye 강조',inp('subEyeEnabled',!!o.subEye,'checkbox')):'')
+  +(o.eye&&o.subEye?fld('하위 Eye 시작 (0–1)',inp('subStart',o.subEye.start,'number','min="0" max="1" step=".01"'))
+   +fld('하위 Eye 끝 (0–1)',inp('subEnd',o.subEye.end,'number','min="0" max="1" step=".01"'))
+   +fld('하위 Eye 라벨',optText('subLabel',o.subEye.label||'')):'')
   +palette('채우기 색상','fill',o);
  if(k==='special')body=fld('종류',opts('value',o.value,[['x',"Unknown (X)"],['z',"High-Impedence (Z)"],['u',"Undefined (U)"],['d',"Don't Care (D)"],['|','생략 구간']]))+(o.value==='z'?fld('High‑Z 전환',opts('zStyle',o.zStyle||'slope',[['slope','데이터 버스 X자 각도'],['step','즉시 중앙선']])):'');
  if(k==='text')body=fld('텍스트',optText('value',o.value))+palette('글자 색상','ink',o)+palette('배경 색상','fill',o);
@@ -188,10 +195,10 @@ pop.onclick=e=>{
  if(lock){repeat=!repeat;lock.setAttribute('aria-pressed',String(repeat));status(repeat?'반복 배치 잠금 켜짐':'반복 배치 잠금 꺼짐');return;}
 
  if(e.target.matches('#close-pop'))close();
- if(e.target.matches('#place-mode')){if(!validPhase())return;pop.hidden=true;status(tool==='arrow'?'시작 칸과 끝 칸을 선택하세요.':kinds[tool][0]+' 배치: 격자를 클릭하거나 드래그하세요.');}
+ if(e.target.matches('#place-mode')){if(!validPhase()||!validEye())return;pop.hidden=true;status(tool==='arrow'?'시작 칸과 끝 칸을 선택하세요.':kinds[tool][0]+' 배치: 격자를 클릭하거나 드래그하세요.');}
  if(e.target.dataset.rate){options.freq=+e.target.dataset.rate;pop.querySelectorAll('[data-rate]').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.rate===options.freq));}
  if(e.target.matches('#apply-item')){
-  const item=getItem(options.id);if(!item||!validPhase(options.start))return;const o=sanitize({...options}); if(item.a){for(const k of ['a','b']){const lane=o[k+'Lane']??item[k].lane,time=valid(o[k+'Time'],0,st.cycles,item[k].time);
+  const item=getItem(options.id);if(!item||!validPhase(options.start)||!validEye())return;const o=sanitize({...options}); if(item.a){for(const k of ['a','b']){const lane=o[k+'Lane']??item[k].lane,time=valid(o[k+'Time'],0,st.cycles,item[k].time);
    o[k]=lane===item[k].lane&&time===item[k].time&&o.magnet!=='free'?{...item[k]}:{lane,time,offset:item[k].offset};
    delete o[k+'Lane'];delete o[k+'Time'];}}
   if(!item.a&&occupied(o,st.lanes.indexOf(getBlockLane(item.id)),item.id)){status('변경할 위치에 이미 블록이 있어요.');return;}
@@ -219,12 +226,20 @@ pop.oninput=e=>{
  if(k==='phase'){e.target.removeAttribute('aria-invalid');e.target.setCustomValidity('');}
  if(k==='negative'||k==='differential')v=v==='true';
  if(k==='differential'&&v&&!options.differential){options.dash='c';options.edge=false;}
- options[k]=v;
- if(k==='differential'||k==='clockShape'||(k==='value'&&tool==='special')){
+ if(k==='subEyeEnabled')options.subEye=v?{start:.25,end:.75,label:''}:null;
+ else if(k==='subStart'||k==='subEnd'||k==='subLabel'){
+  options.subEye={...options.subEye,[{subStart:'start',subEnd:'end',subLabel:'label'}[k]]:k==='subLabel'?v:+v};
+ }else options[k]=v;
+ if(k==='differential'||k==='clockShape'||k==='eye'||k==='subEyeEnabled'||(k==='value'&&tool==='special')){
   if(!options.differential)options.dash=['t','both'].includes(options.dash)?'t':'none';
   paintOptions();pop.querySelector('[data-opt="'+k+'"]').focus({preventScroll:true});
  }
 };
+function validEye(){
+ const sub=tool==='bus'&&options?.eye&&options.subEye;
+ if(sub&&!(sub.start>=0&&sub.start<sub.end&&sub.end<=1)){status('하위 Eye는 0 ≤ 시작 < 끝 ≤ 1이어야 합니다.');return false;}
+ return true;
+}
 function validPhase(start=0){
  const input=pop.querySelector('[data-opt="phase"]');
  if(!input||tool==='arrow')return true;
@@ -248,7 +263,12 @@ function sanitize(o){
  if(k==='clock'){
   v.clockShape=o.clockShape==='slew'?'slew':'square';v.slew=valid(o.slew,1,45,ScratchTiming.DEFAULT_SLEW);
   v.differential=!!o.differential;v.dash=['none','t','c','both'].includes(o.dash)?o.dash:(v.differential?'c':'none');
-  if(!v.differential)v.dash=['t','both'].includes(v.dash)?'t':'none';
+  if(!v.differential){v.dash=['t','both'].includes(v.dash)?'t':'none';v.diffMode='clock';}
+ }
+ if(k==='signal')v.slew=valid(o.slew,0,100,0);
+ if(k==='bus'){
+  v.eye=!!o.eye;
+  v.subEye=v.eye&&o.subEye?{...o.subEye,label:String(o.subEye.label||'').slice(0,120)}:null;
  }
  v.phase=Math.min(v.phase,MAX_T-v.start-1/16);v.len=Math.min(v.len,MAX_T-pos(v));v.value=String(v.value||'').slice(0,120);return v;
 }
@@ -269,7 +289,7 @@ function place(p,q=p){
   change(()=>{st.arrows.push({id:id(),a:arrowEndpoint(a),b:arrowEndpoint(p),...arrowOptions(options)});st.cycles=Math.max(st.cycles,Math.ceil(a.time),Math.ceil(p.time))});rememberTool(tool,options);if(!repeat)close();status('화살표 배치 완료');return;
  }
  const b=candidate(p,q);
- if(!validPhase(b.start))return;
+ if(!validPhase(b.start)||!validEye())return;
  if(occupied(b,p.i)){status('해당 구간에 이미 블록이 있어요.');return}
  hover=null;b.id=id();
  change(()=>{row(p.i).blocks.push(b);st.cycles=Math.max(st.cycles,Math.ceil(end(b)))});rememberTool(b.kind,sanitize(options));if(!repeat)close();reveal(b);status(pos(b)+' T에 '+kinds[b.kind][0]+' 배치');
@@ -280,12 +300,22 @@ function cropped(){
  const mark=(i,a,b)=>{first=Math.min(first,i);last=Math.max(last,i);lo=Math.min(lo,a);hi=Math.max(hi,b)};
  st.lanes.forEach((l,i)=>l.blocks.forEach(b=>mark(i,pos(b),end(b))));
  st.arrows.forEach(a=>[a.a,a.b].forEach(p=>mark(rowIndex.get(p.lane),p.time,p.time)));
+ for(const a of st.annotations||[])for(const p of [a.a,a.b,a.at].filter(Boolean)){
+  const t=a.kind==='text'?Math.max(0,Math.min(p.time,st.cycles)):p.time;
+  mark(rowIndex.get(p.lane),t,t);
+ }
+ if(st.display?.axis==='marks'&&last>=0)for(const t of Object.values(st.marks||{})){lo=Math.min(lo,t);hi=Math.max(hi,t);}
  if(last<0)return null;
- const span=Math.max(1/16,hi-lo);
- return {origin:lo,span,cycles:Math.ceil(span),display:st.display,groups:st.groups,lanes:st.lanes.slice(first,last+1).map(l=>({...l,blocks:l.blocks.map(b=>({...b,start:b.start-lo}))})),arrows:st.arrows.map(a=>({...a,a:{...a.a,time:a.a.time-lo},b:{...a.b,time:a.b.time-lo}}))};
+ const span=Math.max(1/16,hi-lo),shift=p=>({...p,time:p.time-lo});
+ return {origin:lo,span,cycles:Math.ceil(span),display:st.display,marks:st.marks,groups:st.groups,
+  lanes:st.lanes.slice(first,last+1).map(l=>({...l,blocks:l.blocks.map(b=>({...b,start:b.start-lo}))})),
+  arrows:st.arrows.map(a=>({...a,a:shift(a.a),b:shift(a.b)})),
+  annotations:(st.annotations||[]).map(a=>a.at?{...a,at:shift(a.at)}:{...a,a:shift(a.a),b:shift(a.b)})};
 }
 function rulerTicks(left){
  const px=zoom(),first=Math.max(0,Math.floor(left/px)-2),last=Math.min(cols-1,Math.ceil((left+(scroller.clientWidth||1366))/px)+2);
+ if(st.display?.axis==='none')return '';
+ if(st.display?.axis==='marks')return Object.entries(st.marks||{}).filter(([,t])=>t>=first&&t<=last).sort((a,b)=>a[1]-b[1]).map(([name,t])=>'<span style="left:'+t*px+'px">'+esc(name)+'</span>').join('');
  return Array.from({length:last-first+1},(_,j)=>{const i=first+j;return '<span style="left:'+i*px+'px">'+i+'</span>'}).join('');
 }
 const ACTIVE_TOP=18,EMPTY_GROUP_H=28,ADD_H=36;
@@ -911,13 +941,16 @@ function editDifferential(target){
  const lane=st.lanes[+target.dataset.diffRow],side=+target.dataset.diffSide,pair=ScratchTiming.differentialNames(lane);
  if(!pair)return;
  editInPlace(target,pair[side],side?'아래 차동 신호 이름':'위 차동 신호 이름',48,value=>{
-  const name=value.trim()||(side?'CK_c':'CK_t');
+  const polarity=lane.diffOrder==='ct'?1-side:side;
+  const name=value.trim()||(polarity?'CK_c':'CK_t');
   if(name!==pair[side]&&st.lanes.includes(lane)){
-   const names=[...pair];names[side]=name;change(()=>lane.differentialNames=names);status('차동 신호 이름 변경 완료');
+   const names=lane.diffOrder==='ct'?[...pair].reverse():[...pair];names[polarity]=name;change(()=>lane.differentialNames=names);status('차동 신호 이름 변경 완료');
   }
  });
 }
 board.ondblclick=e=>{
+ const note=e.target.closest('[data-free-note]');
+ if(note){e.preventDefault();showDiagram(note.dataset.freeNote);return;}
  const diff=e.target.closest('[data-diff-side]');
  if(diff){e.preventDefault();editDifferential(diff);return}
  const k=e.target.closest('[data-item]'), item=getItem(k?.dataset.item);
@@ -929,7 +962,9 @@ board.ondblclick=e=>{
 board.onchange=e=>{const k=e.target.dataset.row;if(e.target.matches('input[data-row],textarea[data-row]')&&k!=null)change(()=>row(+k).name=e.target.value.trim().slice(0,48)||'Signal '+(+k+1))};
 board.onclick=e=>{const k=e.target.dataset.remove;if(!k)return;change(()=>{
  if(st.lanes.find(l=>l.id===k)?.group)writeGroups(catalog());
- st.lanes=st.lanes.filter(l=>l.id!==k);st.arrows=st.arrows.filter(a=>a.a.lane!==k&&a.b.lane!==k);range=null;selected=null;
+ st.lanes=st.lanes.filter(l=>l.id!==k);st.arrows=st.arrows.filter(a=>a.a.lane!==k&&a.b.lane!==k);
+ if(st.annotations)st.annotations=st.annotations.filter(a=>![a.a,a.b,a.at].some(p=>p?.lane===k));
+ range=null;selected=null;
 })};
 const addMenu=$('#add-menu');
 let addScope=null;
@@ -1103,8 +1138,9 @@ function showLaneMenu(i,spacing=false){
   lanePanel.querySelector('[data-gap-row]').focus({preventScroll:true});
  }else{
   const choices=[...catalog().values()].filter(g=>g.id!==l.group?.id).map(g=>[g.id,g.name]);
-  openLanePanel('신호 행','<p class="tip">'+esc(l.name)+'</p>'+(choices.length?'<label>그룹'+opts('group-assignment',choices[0][0],choices)+'</label>':'')+'<div class="lane-panel-actions">'+(choices.length?'<button type="button" data-group-action="assign">그룹에 배치</button>':'')+(i+1<st.lanes.length?'<button type="button" data-gap-edit="'+i+'">이 행 아래 간격</button>':'')+(l.group?'<button type="button" data-group-action="remove">이 행만 그룹에서 빼기</button>':'')+'</div>');
-  lanePanel.dataset.laneId=l.id;lanePanel.querySelector('[data-opt],[data-gap-edit],[data-group-action],[data-lane-close]').focus({preventScroll:true});
+  openLanePanel('신호 행','<p class="tip">'+esc(l.name)+'</p>'+(choices.length?'<label>그룹'+opts('group-assignment',choices[0][0],choices)+'</label>':'')+'<div class="lane-panel-actions">'+(choices.length?'<button type="button" data-group-action="assign">그룹에 배치</button>':'')+(i+1<st.lanes.length?'<button type="button" data-gap-edit="'+i+'">이 행 아래 간격</button>':'')+(l.group?'<button type="button" data-group-action="remove">이 행만 그룹에서 빼기</button>':'')
+   +(ScratchTiming.differentialNames(l)?'<button type="button" data-diff-order>차동 이름 순서 뒤집기</button>':'')+'</div>');
+  lanePanel.dataset.laneId=l.id;lanePanel.querySelector('[data-opt],[data-gap-edit],[data-group-action],[data-diff-order],[data-lane-close]').focus({preventScroll:true});
  }
 }
 board.addEventListener('click',e=>{
@@ -1128,6 +1164,11 @@ lanePanel.addEventListener('click',e=>{
   const input=lanePanel.querySelector('[data-gap-row]'),l=st.lanes[+input.dataset.gapRow],value=input.valueAsNumber,reset=node.matches('[data-gap-default]');
   if(!l||(!reset&&(!Number.isFinite(value)||!input.checkValidity()))){input.reportValidity();return}
   closeLanePanel();change(()=>{if(reset)delete l.gapAfterPt;else l.gapAfterPt=value});return;
+ }
+ if(node.matches('[data-diff-order]')){
+  const l=st.lanes.find(l=>l.id===lanePanel.dataset.laneId);
+  if(l)change(()=>l.diffOrder=l.diffOrder==='ct'?'tc':'ct');
+  closeLanePanel();return;
  }
  const action=node.dataset.groupAction;if(!action)return;
  const name=lanePanel.querySelector('[data-group-name]')?.value.trim();
@@ -1347,7 +1388,7 @@ function readProject(raw,title,warnings){
  if(raw?.format==='ScratchDrom'&&raw.version!==1)throw Error('이 버전의 ScratchDrom 프로젝트는 지원하지 않습니다.');
  const ext=Array.isArray(raw?.signal)?raw.scratchdrom:null;
  const p=raw?.format==='ScratchDrom'&&raw.version===1?raw.project:
-  ext?.version===1?{name:ext.name||'제목 없는 타이밍도',cycles:ext.cycles,lanes:ext.lanes,arrows:ext.arrows,display:ext.display,marks:ext.marks,emptyGroups:ext.emptyGroups,groups:ext.groups}:
+  ext?.version===1?{name:ext.name||'제목 없는 타이밍도',cycles:ext.cycles,lanes:ext.lanes,arrows:ext.arrows,display:ext.display,marks:ext.marks,annotations:ext.annotations,emptyGroups:ext.emptyGroups,groups:ext.groups}:
   raw?.format!=='ScratchDrom'&&Array.isArray(raw?.signal)&&ext==null?importWaveJSON(raw,title,warnings):null;
  if(!p){
   if(Array.isArray(raw?.signal)&&ext!=null)throw Error('이 WaveJSON의 ScratchDrom 편집 정보 버전은 지원하지 않습니다.');
@@ -1358,7 +1399,7 @@ function readProject(raw,title,warnings){
  const safeId=x=>typeof x==='string'&&/^[a-z0-9-]{1,50}$/i.test(x);
  assert(typeof p.name==='string'&&p.name.length<=120&&Number.isInteger(p.cycles)&&n(p.cycles,1,MAX_T),'프로젝트 제목 또는 길이가 올바르지 않습니다.');
  assert(p.marks==null||(typeof p.marks==='object'&&!Array.isArray(p.marks)&&Object.entries(p.marks).every(([k,v])=>/^[A-Za-z]\w*$/.test(k)&&k!=='END'&&n(v,0,p.cycles))),'Invalid timing marks.');
- assert(p.display==null||(typeof p.display==='object'&&!Array.isArray(p.display)&&(p.display.fontPt==null||n(p.display.fontPt,6,24))&&(p.display.gapPt==null||n(p.display.gapPt,0,36))),'글자 크기 또는 행 간격이 올바르지 않습니다.');
+ assert(p.display==null||(typeof p.display==='object'&&!Array.isArray(p.display)&&(p.display.fontPt==null||n(p.display.fontPt,6,24))&&(p.display.gapPt==null||n(p.display.gapPt,0,36))&&(p.display.axis==null||['numeric','marks','none'].includes(p.display.axis))),'글자 크기 또는 행 간격이 올바르지 않습니다.');
  assert(Array.isArray(p.lanes)&&n(p.lanes.length,0,MAX_ROWS)&&Array.isArray(p.arrows),'신호 행 또는 화살표 정보가 올바르지 않습니다.');
  const validGroup=g=>g&&typeof g==='object'&&!Array.isArray(g)&&safeId(g.id)&&typeof g.name==='string'&&g.name.length>0&&g.name.length<=48;
  const occupiedGroups=new Set(p.lanes.map(l=>l?.group?.id).filter(Boolean));
@@ -1383,19 +1424,25 @@ function readProject(raw,title,warnings){
   register(l.id);assert(typeof l.name==='string'&&l.name.length<=48&&Array.isArray(l.blocks),'신호 행 정보가 올바르지 않습니다.');
   assert(l.gapAfterPt==null||n(l.gapAfterPt,0,72),'행 간격은 0–72 pt이어야 합니다.');
   assert(l.group==null||validGroup(l.group),'신호 그룹 정보가 올바르지 않습니다.');
+  assert(l.diffOrder==null||['tc','ct'].includes(l.diffOrder),'차동 신호 순서가 올바르지 않습니다.');
   assert(l.differentialNames==null||Array.isArray(l.differentialNames)&&l.differentialNames.length===2&&l.differentialNames.every(x=>typeof x==='string'&&x.length>0&&x.length<=48),'차동 신호 이름이 올바르지 않습니다.');
   for(const b of l.blocks){
    register(b.id);assert(Object.hasOwn(kinds,b.kind)&&b.kind!=='arrow'&&n(b.start,0,MAX_T-1/16)&&n(b.len,1/16,MAX_T)&&n(b.phase,0,MAX_PHASE)&&pos(b)+b.len<=p.cycles+1e-8,'블록 시작, 길이 또는 위상 값이 올바르지 않습니다.');
    assert(typeof b.value==='string'&&b.value.length<=120,'블록 값이 올바르지 않습니다.');
    if(b.kind==='clock')assert(freqs.includes(b.freq)&&n(b.duty,1,99)&&typeof b.edge==='boolean'&&typeof b.negative==='boolean'&&(b.clockShape==null||['square','slew'].includes(b.clockShape))
     &&(b.slew==null||n(b.slew,1,45))&&(b.differential==null||typeof b.differential==='boolean')
-    &&(b.dash==null||['none','t','c','both'].includes(b.dash)),'클럭 옵션이 올바르지 않습니다.');
+    &&(b.dash==null||['none','t','c','both'].includes(b.dash))
+    &&(b.diffMode==null||b.diffMode==='clock'||b.differential&&['high','low','mesh'].includes(b.diffMode)),'클럭 옵션이 올바르지 않습니다.');
    assert(b.offset==null||(isOverlay(b)&&n(b.offset,-3,3)),'주석 위치가 올바르지 않습니다.');
    assert(b.border==null||hexColor(b.border),'블록 테두리 색상이 올바르지 않습니다.');
    if(['text','pwl'].includes(b.kind))assert(b.ink==null||hexColor(b.ink),'글자 또는 선 색상이 올바르지 않습니다.');
    if(['text','bus'].includes(b.kind))assert(b.fill==null||hexColor(b.fill),'배경 색상이 올바르지 않습니다.');
-   if(b.kind==='bus')assert(Number.isInteger(b.color)&&n(b.color,2,9),'버스 색상이 올바르지 않습니다.');
-   if(b.kind==='signal')assert(['0','1'].includes(b.value),'신호 레벨이 올바르지 않습니다.');
+   if(b.kind==='bus'){
+    assert(Number.isInteger(b.color)&&n(b.color,2,9)&&(b.eye==null||typeof b.eye==='boolean'),'버스 옵션이 올바르지 않습니다.');
+    const sub=b.subEye;
+    assert(sub==null||b.eye&&n(sub.start,0,1)&&n(sub.end,0,1)&&sub.start<sub.end&&(sub.label==null||typeof sub.label==='string'&&sub.label.length<=120),'하위 Eye 범위가 올바르지 않습니다.');
+   }
+   if(b.kind==='signal')assert(['0','1'].includes(b.value)&&(b.slew==null||n(b.slew,0,100)),'신호 레벨이 올바르지 않습니다.');
    if(b.kind==='special')assert(['x','z','u','d','|'].includes(b.value)&&(b.zStyle==null||['slope','step'].includes(b.zStyle)),'특수 신호가 올바르지 않습니다.');
    if(b.kind==='pwl')assert(n(b.from,0,1)&&n(b.to,0,1),'PWL 레벨이 올바르지 않습니다.');
   }
@@ -1406,6 +1453,17 @@ function readProject(raw,title,warnings){
    &&(a.lineStyle==null||['solid','dashed','dotted'].includes(a.lineStyle))&&(a.magnet==null||['snap','free'].includes(a.magnet))
    &&(a.bend==null||n(a.bend,-3,3)),'화살표 모양 또는 라벨이 올바르지 않습니다.');
   for(const v of [a.a,a.b])assert(v&&p.lanes.some(l=>l.id===v.lane)&&n(v.time,0,p.cycles)&&(v.offset==null||n(v.offset,-3,3))&&(v.block==null||(safeId(v.block)&&anchorKeys.includes(v.anchor))),'화살표 시작점 또는 끝점이 올바르지 않습니다.');
+ }
+ assert(p.annotations==null||Array.isArray(p.annotations)&&p.annotations.length<=MAX_ROWS,'주석 목록이 올바르지 않습니다.');
+ const rowIds=new Set(p.lanes.map(l=>l.id)),caption=v=>typeof v==='string'&&v.length<=120;
+ for(const a of p.annotations||[]){
+  register(a?.id);
+  assert(['band','marker','text'].includes(a.kind)&&['fill','border','ink'].every(k=>a[k]==null||hexColor(a[k])),'주석 종류 또는 색상이 올바르지 않습니다.');
+  const text=a.kind==='text',band=a.kind==='band';
+  assert(!text||caption(a.value)&&(a.align==null||['left','center','right'].includes(a.align)),'주석 텍스트가 올바르지 않습니다.');
+  assert(!band||a.label==null||caption(a.label),'음영 라벨이 올바르지 않습니다.');
+  for(const v of band?[a.a,a.b]:[a.at])assert(v&&rowIds.has(v.lane)&&n(v.time,text?-16:0,p.cycles+(text?16:0))&&(v.offset==null||n(v.offset,-3,3)),'주석 위치가 올바르지 않습니다.');
+  if(band)assert(a.a.time<a.b.time,'음영 시작 시간은 끝보다 앞서야 합니다.');
  }
  return p;
 }
@@ -1590,7 +1648,85 @@ for(const [id,key,min,max] of [['signal-font-pt','fontPt',6,24],['signal-gap-pt'
   });
  };
 }
-$('#reset-display').onclick=()=>{if(st.display)change(()=>delete st.display)};
+$('#reset-display').onclick=()=>{
+ if(st.display?.fontPt!=null||st.display?.gapPt!=null)change(()=>{delete st.display.fontPt;delete st.display.gapPt;});
+};
+const diagramDialog=$('#diagram-dialog'), diagramForm=$('#diagram-form'), diagramWhich=$('#diagram-which');
+const annotationLabel={band:"Don't Care 띠",marker:'X 마커',text:'자유 주석'};
+function showDiagramFields(kind){
+ const key=diagramWhich.value, editor=$('#diagram-fields');
+ $('#diagram-error').textContent='';
+ $('#diagram-delete').hidden=key==='axis'||key==='new';
+ if(key==='axis'){
+  const marks=Object.entries(st.marks||{}).sort((a,b)=>a[1]-b[1]).map(([k,v])=>k+' = '+v).join('\n');
+  editor.innerHTML=fld('표시',opts('axis',st.display?.axis??'numeric',[['numeric','숫자'],['marks','이름 눈금'],['none','숨기기']]))
+   +'<label>이름 = 시간(T), 한 줄에 하나<textarea name="marks" rows="4" placeholder="T0 = 0&#10;Ta = 1.5">'+esc(marks)+'</textarea></label>';
+  return;
+ }
+ const a=st.annotations?.find(a=>a.id===key);
+ kind??=a?.kind??'text';
+ if(!st.lanes.length){editor.innerHTML='<p class="tip">주석의 위치 기준이 될 신호 행을 먼저 추가하세요.</p>';return;}
+ const band=kind==='band',marker=kind==='marker', text=kind==='text';
+ const rows=st.lanes.map(l=>[l.id,l.name]);
+ const anchor=(which,point,offset,rowIndex,label)=>{
+  const lo=text?-16:0,hi=st.cycles+(text?16:0), t=point?.time??(which==='b'?1:0);
+  return '<div class="diagram-anchor">'+fld(label,opts(which+'Lane',point?.lane??rows[rowIndex][0],rows))
+   +fld('시간 (T)',inp(which+'Time',t,'number','required min="'+lo+'" max="'+hi+'" step="any"'))
+   +fld('높이',inp(which+'Offset',point?.offset??offset,'number','required min="-3" max="3" step="any"'))+'</div>';
+ };
+ editor.innerHTML=fld('종류',opts('annotationKind',kind,Object.entries(annotationLabel)))
+  +(band?anchor('a',a?.a,-.5,0,'시작 행')+anchor('b',a?.b,.5,Math.min(1,rows.length-1),'끝 행'):anchor('at',a?.at,0,0,'기준 행'))
+  +'<p class="tip">높이 0은 행 중앙, 음수는 위, 양수는 아래입니다. 자유 주석은 파형 좌우 바깥에도 둘 수 있습니다.</p>'
+  +(band||text?'<label>문구<textarea name="caption" rows="2" maxlength="120">'+esc((band?a?.label:a?.value)||'')+'</textarea></label>':'')
+  +(text?fld('정렬',opts('align',a?.align??'left',[['left','왼쪽'],['center','가운데'],['right','오른쪽']])):'')
+  +fld('색상',inp('noteInk',a?.ink??'#344b66','color'));
+}
+function showDiagram(select='axis'){
+ diagramWhich.innerHTML='<option value="axis">시간 눈금</option><option value="new">새 주석</option>'
+  +(st.annotations||[]).map(a=>'<option value="'+a.id+'">'+esc(annotationLabel[a.kind]+' · '+(a.value||a.label||(a.at||a.a).time+' T'))+'</option>').join('');
+ diagramWhich.value=select;showDiagramFields();if(!diagramDialog.open)diagramDialog.showModal();
+}
+$('#diagram-settings').onclick=()=>showDiagram();
+$('#diagram-close').onclick=()=>diagramDialog.close();
+diagramWhich.onchange=()=>showDiagramFields();
+diagramForm.addEventListener('change',e=>{if(e.target.dataset.opt==='annotationKind')showDiagramFields(e.target.value)});
+$('#diagram-delete').onclick=()=>{
+ const key=diagramWhich.value;
+ if(key!=='new'&&key!=='axis'){change(()=>st.annotations=st.annotations.filter(a=>a.id!==key));showDiagram('new');}
+};
+diagramForm.onsubmit=e=>{
+ e.preventDefault();
+ const err=$('#diagram-error');
+ const opt=k=>diagramForm.querySelector('[data-opt="'+k+'"]')?.value;
+ try{
+  const next=copy(st),key=diagramWhich.value;
+  if(key==='axis'){
+   const marks=Object.create(null);const source=diagramForm.elements.marks.value;
+   for(const line of source.split(/\r?\n/).filter(line=>line.trim())){
+    const m=/^\s*([A-Za-z][\w]*)\s*=\s*(\d*\.?\d+)\s*$/.exec(line);
+    if(!m||m[1]==='END'||Object.hasOwn(marks,m[1])||+m[2]>st.cycles)throw Error('이름 = 시간(T) 형식으로, 중복 없이 0–'+st.cycles+' T를 입력하세요.');
+    marks[m[1]]=+m[2];
+   }
+   next.marks=marks;
+   next.display={...next.display,axis:opt('axis')};
+  }else{
+   const kind=opt('annotationKind');
+   if(!kind)throw Error('기준이 될 신호 행을 먼저 추가하세요.');
+   const a={id:key==='new'?id():key,kind,ink:opt('noteInk')};
+   const anchor=k=>({lane:opt(k+'Lane'),time:+opt(k+'Time'),offset:+opt(k+'Offset')});
+   if(kind==='band'){a.a=anchor('a');a.b=anchor('b');a.label=diagramForm.elements.caption.value;}
+   else{
+    a.at=anchor('at');
+    if(kind==='text'){a.value=diagramForm.elements.caption.value;a.align=opt('align');}
+   }
+   const old=next.annotations?.find(x=>x.id===key);
+   if(old&&old.kind===kind)for(const k of ['fill','border'])if(old[k])a[k]=old[k];
+   next.annotations=[...(next.annotations||[]).filter(x=>x.id!==key),a];
+  }
+  readProject({format:'ScratchDrom',version:1,project:next});
+  change(()=>st=next);diagramDialog.close();status('눈금·주석을 적용했습니다.');
+ }catch(error){err.textContent=error.message;}
+};
 $('#close-preview-dialog').onclick=()=>{const v=$('#preview-dialog');if(typeof v.close==='function')v.close();else v.removeAttribute('open')};
 $('#copy-png').onclick=()=>copyPreview();$('#preview-wrap').oncontextmenu=e=>previewMenu(e,previewSVG,previewProject);
 $('#toggle-preview').onclick=e=>{const wrap=$('#preview-wrap');wrap.hidden=!wrap.hidden;e.target.textContent=wrap.hidden?'펼치기':'접기';e.target.setAttribute('aria-expanded',!wrap.hidden)};

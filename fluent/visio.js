@@ -99,7 +99,7 @@ globalThis.ScratchVisio=(()=>{
      const id=n.getAttribute('data-item');
      if(id!=null)key=id;
      const group=n.getAttribute('data-visio-group');
-     if(group!=null)key=Symbol('Signal group '+group);
+     if(group!=null)key=Symbol(n.hasAttribute('data-free-note')?group:'Signal group '+group);
      const unknown=n.getAttribute('data-visio-unknown');
      if(unknown!=null)key=Symbol('Unknown '+unknown);
      const m=()=>matrix(n);

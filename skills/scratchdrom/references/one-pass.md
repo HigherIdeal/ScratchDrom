@@ -1,6 +1,6 @@
-# ScratchDrom 3.2 defaults and one-pass recipes
+# ScratchDrom CLI defaults and one-pass recipes
 
-Read the relevant rows below before compiling the request. These are **3.2.0 CLI defaults**, not requirements for a circuit. If the installed `schema` disagrees, use the installed CLI. An existing project retains its settings unless the user asks to change them.
+Read the relevant rows below before compiling the request. The baseline defaults below apply to the **3.2.x CLI**. The advanced fields in the following section require a CLI that lists them in its schema. These are drawing defaults, not requirements for a circuit. If the installed `schema` disagrees, use the installed CLI. An existing project retains its settings unless the user asks to change them.
 
 ## Baseline request and visual defaults
 
@@ -15,6 +15,28 @@ Read the relevant rows below before compiling the request. These are **3.2.0 CLI
 | Layout/annotation | New project preview uses an 11pt signal label and a 7.5pt common row gap by default. Use insert order for new lanes. `text` defaults to blank with no background fill; `pwl` defaults to levels 0→1. | Set `display.set` `fontPt` (6–24) or `gapPt` (0–36) only to solve a known layout issue. Use `row.put.gapAfterPt` (0–72) for space below a specific lane, `row.put.index` to reorder, and shared `group:{id,name}` for a simple group. Multiline labels use JSON `\n`; text/PWL `offset` changes vertical placement only. PWL is an illustration, not an analog voltage simulation. |
 
 Use stable letters/digits/hyphen IDs that are unique across rows, blocks and arrows. Create items before referencing them. With `block.put`, updating only one endpoint retains the other; specify both when moving a fixed-length block. If a block referenced by an arrow is deleted, delete or retarget the arrow in the same request. To edit only polarity, styling, or an annotation, don't rebuild unaffected rows.
+
+## Advanced overlays and waveform shapes
+
+Use [the advanced request](advanced-example.json) as the combined template; check the installed `schema` for these options first. If an option is absent, report the need for a newer build rather than simulating it with time shifts or extra signal rows.
+
+| Request | CLI mapping | Timing rule / default |
+|---|---|---|
+| Named time guides | Top-level `marks:{"T0":0,"Ta":1,"Tb":3}`; `{"op":"display.set","axis":"marks"}` | The default `"numeric"` shows ordinary ticks; `"marks"` uses named markers and `"none"` hides the top axis. Names are saved and still usable in time expressions regardless of axis display. |
+| R/C bus eye | Bus `block.put` with `eye:true` and optional `subEye:{"start":0.25,"end":0.75,"label":"tB5"}` | Standard bus geometry is default. Sub-eye endpoints are fractions of the decorated block's width, **not** T. For a block spanning 3–5T, 0.25–0.75 gives 3.5–4.5T. Never use plausible-looking fractions to invent spec values. |
+| Different regions on CK_t/CK_c | Adjacent clock blocks in one row, each `differential:true`, with `diffMode:"high"`, `"low"`, `"mesh"`, or `"clock"` | Clock (complementary toggling) is the default. `"high"` and `"low"` hold both traces at the named level; `"mesh"` draws the unknown region. `row.put.diffOrder:"ct"` puts c first without reassigning the names: still provide `differentialNames:["CK_t","CK_c"]`. Default order `"tc"`. |
+| Sloped level transition | In the **next** `signal` block set `slew:15` when joining directly to a previous 0/1 block with the opposite value | Zero (vertical) by default. A value of 15 is 0.15 base T, not nanoseconds, not a percent of the block length. Use separate logical blocks with exact boundary times. |
+| Don't Care spanning several rows | `annotation.put`, `kind:"band"`, endpoints `a` and `b` of form `{row,time,offset?}`; optional `label`, `fill`, `ink`, `border` | Anchor at the first row/start and last row/end. A band overlays rows without replacing their waveforms; use X signal blocks only when the signal value is unknown. |
+| Small X on a trace | `annotation.put`, `kind:"marker"`, `at:{row,time,offset?}`, optional `ink` | Draws an X at one point; does not change the underlying logic state or fill an interval. |
+| Caption, NOTE, or legend | `annotation.put`, `kind:"text"`, `at:{row,time,offset?}`, `value`, optional `align`, `ink`, `fill`, `border` | This does not consume a signal row or time interval. Use a negative offset for above anchor row or a positive one for below; offset is in base row heights, not pt. For exterior time placement, use an explicit numeric time/relative expression instead of an out-of-range named mark. |
+
+All annotations use stable IDs and `annotation.delete` removes a selected ID. Use `#RRGGBB` for explicit colors. An unstyled band has a pale fill (`#eef2f7`), dark label (`#475569`) and no border. Markers and free text default to `#334155`; free text has no fill/border and defaults to center alignment in CLI requests. Band/marker/text are visual objects; do not read back a diagram to infer a bus value or new timing.
+
+## Runnable fast path: ÷2 with a 1/8T setup interval
+
+[Compact edit request](rapid-example.json)
+
+Input: “In 0–4T, draw CK and CK ÷2 with no edge arrows. On DQ, show X until 1⅞T and D0 afterward. Mark ⅛T between D0 becoming valid and capture at 2T.” No question or schema probe is needed on a known compatible release. The same absolute times, `VALID` and `CAP`, drive the waveform and annotation. Use `apply --out` followed by `export` for two CLI invocations; the old always-probe/always-dry-run recipe uses four. No image iteration is involved. Actual wall time varies with the host and is not a model-latency guarantee.
 
 ## Runnable example A: ÷2 and delayed bus
 

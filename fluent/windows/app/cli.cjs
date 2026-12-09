@@ -16,11 +16,12 @@ const commands={
   schema:'schema'
 };
 const blockOptions={
-  clock:{freq:1,duty:50,negative:false,edge:true,clockShape:'square',slew:15,differential:false,dash:'none'},
-  signal:{value:'1'},bus:{value:'',color:5,fill:null},special:{value:'x',zStyle:'slope'},
+  clock:{freq:1,duty:50,negative:false,edge:true,clockShape:'square',slew:15,differential:false,dash:'none',diffMode:'clock'},
+  signal:{value:'1',slew:0},bus:{value:'',color:5,fill:null,eye:false,subEye:null},special:{value:'x',zStyle:'slope'},
   text:{value:'',ink:'#263141',fill:null},pwl:{from:0,to:1,ink:'#634caa',points:null}
 };
 const arrowDefaults={style:'straight',heads:'end',label:'',ink:'#344b66',lineStyle:'solid',order:'front',magnet:'snap',bend:-.45};
+const annotationFields=['kind','a','b','at','label','value','align','fill','ink','border'];
 const example={protocol:1,name:'Fast clock + delayed DQ',end:4,marks:{READ:1},ops:[
   {op:'row.put',id:'ck',name:'CLK'},{op:'row.put',id:'fast',name:'CLK ×8'},{op:'row.put',id:'dq',name:'DQ'},
   {op:'block.put',id:'clk',row:'ck',kind:'clock',start:0,end:'END'},
@@ -33,15 +34,17 @@ const schema = {
  request:{protocol:1,name:'optional ≤120-character title',end:'integer maximum/reference END in T; required for new projects',marks:'optional named times within [0,END], saved in the project; null removes a mark',ops:'ordered array; all edits validated before writing'},
  time:'Numbers in T, or a mark with optional shift e.g. READ+1/8T, END-0.25T. All rows share the axis. Export crops to actual diagram bounds like the GUI. Use an explicit X/Z/hold (= same value) to occupy empty time.',
  operations:{
-  'row.put':{required:['id'],options:['name','differentialNames','gapAfterPt (0–72 or null)','group ({id,name} or null)','index (0-based)']},
-  'row.delete':{required:['id'],note:'also deletes arrows referencing the row or its blocks'},
+  'row.put':{required:['id'],options:['name','differentialNames','diffOrder (tc | ct, default tc)','gapAfterPt (0–72 or null)','group ({id,name} or null)','index (0-based)']},
+  'row.delete':{required:['id'],note:'also deletes arrows and annotations referencing the row or its blocks'},
   'block.put':{required:['id','row, kind, start, end when inserting'],options:['phase (T, offsets both start/end)','border (#RRGGBB)', 'offset (−3..3 base row heights, text/PWL only)', 'kind-specific fields below'],note:'IDs are stable; editing either end retains the other endpoint unless specified'},
   'block.delete':{required:['id'],note:'requires deleting attached arrows first'},
   'arrow.put':{required:['id','a and b when inserting'],options:{...arrowDefaults,index:'0-based arrow order'},endpoints:[{block:'block id',anchor:'left|right|top|bottom|center'},{row:'row id',time:'time',offset:'optional −3..3 base row heights, independent of added gaps'}]},
   'arrow.delete':{required:['id']},
-  'display.set':{options:{fontPt:'6–24 or null to reset',gapPt:'0–36 or null to reset'}}
+  'annotation.put':{required:['id','kind when inserting'],kinds:{band:['a','b','label','fill','ink','border'],marker:['at','ink'],text:['at','value','align','ink','fill','border']},endpoint:{row:'row id',time:'number or named expression; text may extend outside 0..END',offset:'optional −3..3 base row heights; band defaults to above a and below b'}},
+  'annotation.delete':{required:['id']},
+  'display.set':{options:{fontPt:'6–24 or null to reset',gapPt:'0–36 or null to reset',axis:'numeric | marks | none; numeric by default'}}
  },
- blockOptions, clockSlew:"Percent of reference 1T, not the divided clock period; default 15 (0.15T). Narrow pulses cap the visible width.", enumValues:{
+ blockOptions, newFields:{signalSlew:'0–100 percent of reference 1T; 0 is vertical',diffMode:'clock | high | low | mesh; set differential:true',subEye:'Requires eye:true; {start,end,label?} with 0 ≤ start < end ≤ 1 within the bus block'}, clockSlew:"Percent of reference 1T, not the divided clock period; default 15 (0.15T). Narrow pulses cap the visible width.", enumValues:{
    freq:[8,4,2,1,.5,.25,.125],clockShape:['square','slew'],dash:['none','t','c','both'],
    signal:['0','1'],special:['x','z','u','d','|'],zStyle:['slope','step'],color:[2,3,4,5,6,7,8,9],
    style:['straight','curve','elbow','step','measure'],heads:['start','end','both','none'],
@@ -126,11 +129,11 @@ function apply(p,r){
    if(o.op!=='display.set')need(isId(o.id),'Expected a stable id (letters, digits, hyphens).');
    switch(o.op){
     case 'row.put':{
-     fields(o,['op','id','name','differentialNames','gapAfterPt','group','index']);
+     fields(o,['op','id','name','differentialNames','diffOrder','gapAfterPt','group','index']);
      let l=row(o.id);
      if(!l){l={id:o.id,name:o.id,blocks:[]};p.lanes.push(l);}
-     Object.assign(l,values(o,['name','differentialNames','gapAfterPt','group']));
-     for(const k of ['group','gapAfterPt'])if(l[k]==null)delete l[k];
+     Object.assign(l,values(o,['name','differentialNames','diffOrder','gapAfterPt','group']));
+     for(const k of ['group','gapAfterPt','diffOrder'])if(l[k]==null)delete l[k];
      if(own(o,'index')){
       need(Number.isInteger(o.index)&&o.index>=0&&o.index<p.lanes.length,'Row index is out of range.');
       p.lanes.splice(p.lanes.indexOf(l),1);p.lanes.splice(o.index,0,l);
@@ -142,6 +145,7 @@ function apply(p,r){
      const gone=new Set(l.blocks.map(b=>b.id));
      p.lanes=p.lanes.filter(x=>x!==l);
      p.arrows=p.arrows.filter(a=>![a.a,a.b].some(e=>e.lane===l.id||gone.has(e.block)));
+     if(p.annotations)p.annotations=p.annotations.filter(a=>![a.a,a.b,a.at].some(e=>e?.lane===l.id));
      break;
     }
     case 'block.put':{
@@ -183,9 +187,32 @@ function apply(p,r){
      fields(o,['op','id']);need(p.arrows.some(a=>a.id===o.id),'Unknown arrow: '+o.id);
      p.arrows=p.arrows.filter(a=>a.id!==o.id);break;
     }
+    case 'annotation.put':{
+     fields(o,['op','id',...annotationFields]);const list=p.annotations??=[];
+     const i=list.findIndex(a=>a.id===o.id),old=list[i],kind=o.kind??old?.kind;
+     need(['band','marker','text'].includes(kind),'Unknown or missing annotation kind.');
+     const coords=kind==='band'?['a','b']:['at'];
+     const appearance=kind==='band'?['label','fill','ink','border']:kind==='marker'?['ink']:['value','align','fill','ink','border'];
+     fields(o,['op','id','kind',...coords,...appearance]);
+     const annotation={...(old?.kind===kind?old:null),...values(o,appearance),id:o.id,kind};
+     for(const key of coords){
+      if(own(o,key)){
+       fields(o[key],['row','time','offset']);
+       need(row(o[key].row),'Unknown annotation row: '+o[key].row);
+       annotation[key]=endpoint(o[key]);
+      }
+      need(annotation[key],'Missing annotation endpoint: '+key);
+     }
+     if(i<0)list.push(annotation);else list[i]=annotation;
+     break;
+    }
+    case 'annotation.delete':{
+     fields(o,['op','id']);need(p.annotations?.some(a=>a.id===o.id),'Unknown annotation: '+o.id);
+     p.annotations=p.annotations.filter(a=>a.id!==o.id);break;
+    }
     case 'display.set':{
-     fields(o,['op','fontPt','gapPt']);const d={...p.display,...values(o,['fontPt','gapPt'])};
-     for(const k of ['fontPt','gapPt'])if(d[k]==null)delete d[k];
+     fields(o,['op','fontPt','gapPt','axis']);const d={...p.display,...values(o,['fontPt','gapPt','axis'])};
+     for(const k of ['fontPt','gapPt','axis'])if(d[k]==null)delete d[k];
      if(Object.keys(d).length)p.display=d;else delete p.display;
      break;
     }
@@ -212,7 +239,7 @@ function apply(p,r){
  }
  return p;
 }
-const shape=p=>({name:p.name,end:p.cycles,rows:p.lanes.length,blocks:p.lanes.reduce((n,l)=>n+l.blocks.length,0),arrows:p.arrows.length});
+const shape=p=>({name:p.name,end:p.cycles,rows:p.lanes.length,blocks:p.lanes.reduce((n,l)=>n+l.blocks.length,0),arrows:p.arrows.length,...(p.annotations?.length?{annotations:p.annotations.length}:{})});
 function parse(args,allowed,flags=[]){
  const opts=Object.create(null);
  for(let i=0;i<args.length;i++){

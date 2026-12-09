@@ -59,6 +59,27 @@ globalThis.ScratchNotes = (() => {
     node(group,'path',{d:'M'+points+' Z',fill:ink,stroke:'none','data-arrowhead':'true','pointer-events':'none'});
   }
 
+  // Project marks use absolute time even when the rendered diagram is cropped.
+  function drawAxis(g,state,{step,count,bottom}){
+    const axis=state.display?.axis||'numeric',group=g.querySelector('#gmarks_0');
+    if(!group||axis==='numeric')return;
+    group.replaceChildren();group.removeAttribute('transform');
+    if(axis!=='marks')return;
+    group.setAttribute('data-annotations','axis');
+    const origin=state.origin||0,end=origin+(state.span??count),used=[];
+    const guides=node(group,'g',{'aria-hidden':'true'});
+    for(const [name,time] of Object.entries(state.marks||{}).sort((a,b)=>a[1]-b[1])){
+      if(time<origin-1e-7||time>end+1e-7)continue;
+      const x=(time-origin)*step,half=name.length*3.7+3;
+      let stack=used.findIndex(right=>right<=x-half);
+      if(stack<0)stack=used.length;
+      used[stack]=x+half;
+      node(guides,'line',{x1:x,x2:x,y1:-3,y2:bottom,stroke:'#78869a','stroke-width':.7,'stroke-dasharray':'2 3'});
+      const item=node(group,'g',{'data-timing-mark':name});
+      node(item,'text',{x,y:-6-stack*14,fill:'#334155','text-anchor':'middle','font-size':11,'font-family':'Segoe UI, Arial, sans-serif'},name);
+    }
+  }
+
   function draw(svg, state, g, opts={}) {
     const layer=node(svg,'g',{'data-annotations':opts.layer||'','pointer-events':'none'});
     const item=(id, kind)=>node(layer,'g',{...(id!=null?{'data-item':id}:{}) ,'data-kind':kind});
@@ -97,6 +118,48 @@ globalThis.ScratchNotes = (() => {
       const points=levels.map((v,i)=>[a+(z-a)*i/(levels.length-1), y+h*(.5-v)]);
       path(group,'M'+points.map(move).join(' L'),color(b.border,ink),null,!opts.preview);
       if(!opts.preview) for(const [cx,cy] of points) node(group,'circle',{cx,cy,r:2.3,fill:'#fff',stroke:color(b.border,ink)});
+    }
+    const annotation=a=>node(layer,'g',{'data-free-note':a.id,'data-kind':a.kind,'data-visio-group':opts.visio?({band:'Don’t Care band',marker:'X marker',text:'Free annotation'})[a.kind]:undefined});
+    for(const a of state.annotations||[]){
+      if(a.kind==='band'){
+        if(opts.layer==='front'||!a.a||!a.b)continue;
+        const side=g.y(a.a.lane)<=g.y(a.b.lane)?.5:-.5;
+        const [ax,ay]=xy({...a.a,offset:a.a.offset??-side},g);
+        const [bx,by]=xy({...a.b,offset:a.b.offset??side},g);
+        if(!finite(ax,ay,bx,by)||ax===bx||ay===by)continue;
+        const x=Math.min(ax,bx),y=Math.min(ay,by),width=Math.abs(ax-bx),height=Math.abs(ay-by);
+        const group=annotation(a),fill=color(a.fill,'#eef2f7'),ink=color(a.ink,'#475569');
+        node(group,'rect',{x,y,width,height,fill,stroke:color(a.border,'none'),'pointer-events':opts.preview?'none':'all'});
+        // Bound hatch density for the editor's long timeline.
+        let d='';
+        for(let d0=-height,step=Math.max(8,(width+height)/1400);d0<width;d0+=step){
+          const left=Math.max(0,d0),right=Math.min(width,d0+height);
+          if(right>left)d+='M'+move([x+left,y+height-left+d0])+'L'+move([x+right,y+height-right+d0]);
+        }
+        if(d)node(group,'path',{d,stroke:'#c4ceda','stroke-width':.65,fill:'none'});
+        if(a.label)multiline(label(group,x+width/2,y+height/2+4,'',ink,{stroke:fill,'stroke-width':3,'paint-order':'stroke'}),a.label,x+width/2,y+height/2+4,13);
+        continue;
+      }
+      if(opts.layer==='back'||!a.at)continue;
+      const [x,y]=xy(a.at,g);
+      if(!finite(x,y))continue;
+      const ink=color(a.ink,'#334155');
+      if(a.kind==='marker'){
+        const group=annotation(a),r=4;
+        path(group,`M${x-r} ${y-r}L${x+r} ${y+r}M${x-r} ${y+r}L${x+r} ${y-r}`,ink,null,!opts.preview);
+      }else if(a.kind==='text'){
+        const group=annotation(a),size=opts.preview?11:13,step=size*1.15;
+        const anchor={left:'start',right:'end',center:'middle'}[a.align]||'middle';
+        const caption=multiline(label(group,x,y,'',ink,{'text-anchor':anchor}),a.value,x,y+size*.32,step);
+        if(a.fill||a.border||!opts.preview){
+          let b;try{b=caption.getBBox?.()}catch{}
+          const width=Math.max(8,b?.width||Math.max(...lines(a.value).map(t=>[...t].length))*size*.65),height=b?.height||lines(a.value).length*step;
+          const bx=b?.width?b.x:x-(anchor==='end'?width:anchor==='middle'?width/2:0);
+          const box=node(group,'rect',{x:bx-4,y:(b?.height?b.y:y-height/2)-2,width:width+8,height:height+4,
+            fill:color(a.fill,'none'),stroke:color(a.border,'none'),'pointer-events':opts.preview?'none':'all'});
+          group.insertBefore(box,caption);
+        }
+      }
     }
     const add=(ar,draft) => {
       if(!ar?.a||!ar?.b)return;
@@ -137,5 +200,5 @@ globalThis.ScratchNotes = (() => {
     const {center,normal}=curveFrame(xy(ar.a,g),xy(ar.b,g));
     return ((x-center[0])*normal[0]+(y-center[1])*normal[1])/g.rowHeight;
   }
-  return {draw,xy,curveHandle,bendAt,lines,multiline};
+  return {draw,drawAxis,xy,curveHandle,bendAt,lines,multiline};
 })();

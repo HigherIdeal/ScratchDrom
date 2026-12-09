@@ -1,0 +1,21 @@
+{
+  "protocol": 1,
+  "name": "Illustrative clock start and data eye",
+  "end": 6,
+  "marks": {"T0":0,"Ta":1,"Tb":3,"Tc":5},
+  "ops": [
+    {"op":"display.set","axis":"marks"},
+    {"op":"row.put","id":"ck","name":"CK","differentialNames":["CK_t","CK_c"],"diffOrder":"ct"},
+    {"op":"row.put","id":"reset","name":"RESET_n"},
+    {"op":"row.put","id":"dq","name":"R/C"},
+    {"op":"block.put","id":"ck-high","row":"ck","kind":"clock","start":"T0","end":"Ta","differential":true,"diffMode":"high"},
+    {"op":"block.put","id":"ck-mesh","row":"ck","kind":"clock","start":"Ta","end":"Tb","differential":true,"diffMode":"mesh"},
+    {"op":"block.put","id":"ck-toggle","row":"ck","kind":"clock","start":"Tb","end":"END","differential":true,"clockShape":"slew"},
+    {"op":"block.put","id":"reset-low","row":"reset","kind":"signal","start":"T0","end":"Tb","value":"0"},
+    {"op":"block.put","id":"reset-high","row":"reset","kind":"signal","start":"Tb","end":"END","value":"1","slew":15},
+    {"op":"block.put","id":"eye","row":"dq","kind":"bus","start":"Tb","end":"Tc","value":"D0","eye":true,"subEye":{"start":0.25,"end":0.75,"label":"tB5"}},
+    {"op":"annotation.put","id":"dont-care","kind":"band","a":{"row":"reset","time":"Ta"},"b":{"row":"dq","time":"Tb"},"label":"Don't Care"},
+    {"op":"annotation.put","id":"edge-marker","kind":"marker","at":{"row":"reset","time":"Tc","offset":-0.2}},
+    {"op":"annotation.put","id":"caption","kind":"text","at":{"row":"dq","time":"T0","offset":1.15},"value":"NOTE 1\nIllustrative timing","align":"left"}
+  ]
+}

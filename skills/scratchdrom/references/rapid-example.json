@@ -1,0 +1,16 @@
+{
+  "protocol": 1,
+  "name": "Illustrative ÷2 sample",
+  "end": 4,
+  "marks": {"CAP":2,"VALID":1.875},
+  "ops": [
+    {"op":"row.put","id":"ck","name":"CK"},
+    {"op":"row.put","id":"ck2","name":"CK ÷2"},
+    {"op":"row.put","id":"dq","name":"DQ"},
+    {"op":"block.put","id":"ref","row":"ck","kind":"clock","start":0,"end":"END","edge":false},
+    {"op":"block.put","id":"div","row":"ck2","kind":"clock","start":0,"end":"END","freq":0.5,"edge":false},
+    {"op":"block.put","id":"unknown","row":"dq","kind":"special","start":0,"end":"VALID","value":"x"},
+    {"op":"block.put","id":"word","row":"dq","kind":"bus","start":"VALID","end":"END","value":"D0"},
+    {"op":"arrow.put","id":"setup","style":"measure","heads":"both","label":"1/8T","a":{"row":"dq","time":"VALID","offset":0.65},"b":{"row":"dq","time":"CAP","offset":0.65}}
+  ]
+}

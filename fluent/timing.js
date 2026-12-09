@@ -17,6 +17,9 @@
   const ratio=b=>Math.min(99,Math.max(1,num(b.duty,50)))/100;
   const firstRatio=b=>b.negative?1-ratio(b):ratio(b);
   const styledClock=b=>b?.kind==='clock'&&(b.clockShape==='slew'||b.differential||b.dash==='t'||b.dash==='both');
+  const diffMode=b=>b?.kind==='clock'&&b.differential&&['high','low','mesh'].includes(b.diffMode)?b.diffMode:'clock';
+  const eyeBus=b=>b?.kind==='bus'&&b.eye===true;
+  const signalSlew=b=>b?.kind==='signal'?Math.min(100,Math.max(0,num(b.slew))):0;
   const instantZ=b=>b?.kind==='special'&&b.value==='z'&&b.zStyle==='step';
   const borderPaint=b=>typeof b?.border==='string'&&/^#[a-f0-9]{6}$/i.test(b.border)?b.border:null;
   const customBus=b=>b?.kind==='bus'&&typeof b.fill==='string'&&/^#[a-f0-9]{6}$/i.test(b.fill)?b.fill:null;
@@ -25,11 +28,12 @@
     if(!lane?.blocks.some(b=>b.kind==='clock'&&b.differential))return null;
     const parts=String(lane.name||'').split('/').map(s=>s.trim());
     const legacy=parts.length===2&&parts.every(Boolean)?parts:null;
-    return lane.differentialNames||legacy||['CK_t','CK_c'];
+    const names=lane.differentialNames||legacy||['CK_t','CK_c'];
+    return lane.diffOrder==='ct'?[names[1],names[0]]:names;
   }
   const waveName=lane=>differentialNames(lane)?.join(' / ')||String(lane.name||' ');
   const blocksOf=l=>[...l.blocks].filter(b=>end(b)>begin(b)).sort((a,b)=>begin(a)-begin(b));
-  const justStock=blocks=>blocks.every(b=>!outer(b)&&!instantZ(b)&&Number.isInteger(begin(b))&&Number.isInteger(end(b))&&
+  const justStock=blocks=>blocks.every(b=>!outer(b)&&!instantZ(b)&&!eyeBus(b)&&!signalSlew(b)&&Number.isInteger(begin(b))&&Number.isInteger(end(b))&&
       (b.kind!=='clock'||(dial(b)===1&&ratio(b)===.5&&!styledClock(b)))&&!(blockValue(b)==='|'&&begin(b)===0));
   const at=(blocks,t)=>blocks.findLast(b=>begin(b)<=t+EPS&&t<end(b)-EPS);
   function standardLane(lane, count) {
@@ -55,7 +59,7 @@
       const start=begin(b),stop=end(b);
       if(start>0&&start<count)points.push(start);
       if(stop>0&&stop<count)points.push(stop);
-      if(b.kind==='clock'){
+      if(b.kind==='clock'&&diffMode(b)==='clock'){
         const period=1/dial(b);
         for(let i=0;start+i*period<Math.min(stop,count)-EPS;i++){
           const up=start+i*period, down=up+period*firstRatio(b);
@@ -68,6 +72,8 @@
     return ordered.slice(0,-1).map((start,i)=>{
       const stop=ordered[i+1],b=at(blocks,(start+stop)/2);
       if(b?.kind!=='clock') return {start,stop,b,value:blockValue(b)};
+      const mode=diffMode(b);
+      if(mode!=='clock')return {start,stop,b,value:mode==='high'?'1':mode==='low'?'0':'x',clock:true};
       const n=(start-begin(b))*dial(b);
       const active=(n-Math.floor(n+EPS))<firstRatio(b)-EPS;
       const value=(active!==!!b.negative)?'1':'0';
@@ -85,7 +91,7 @@
       const s=spans[j];
       if(j===prev)wave.push('.');
       else {
-        wave.push(s.value==='|'?(i?'|':'x'):s.clock?(s.edge?(s.value==='1'?'H':'L'):s.value==='1'?'h':'l'):s.value);
+        wave.push(s.value==='|'?(i?'|':'x'):s.clock&&diffMode(s.b)==='clock'?(s.edge?(s.value==='1'?'H':'L'):s.value==='1'?'h':'l'):s.value);
         if(s.b?.kind==='bus')data.push(String(s.b.value??''));
       }
       prev=j;
@@ -182,6 +188,40 @@
   const notes=()=>globalThis.ScratchNotes;
   const lines=value=>notes()?.lines(value)||String(value??'').split(/\r\n?|\n/);
   const multiline=(text,value,x,y,step)=>notes()?.multiline(text,value,x,y,step);
+  const eyePath=(left,right,top,bottom)=> {
+    const mid=(top+bottom)/2,cap=Math.min(9,(right-left)*.34);
+    return `M${left} ${mid}L${left+cap} ${top}H${right-cap}L${right} ${mid}L${right-cap} ${bottom}H${left+cap}Z`;
+  };
+  const subEye=b=>{
+    const sub=b.subEye;
+    if(!sub||!Number.isFinite(sub.start)||!Number.isFinite(sub.end)||sub.start<0||sub.end>1||sub.end<=sub.start)return null;
+    return sub;
+  };
+  function drawEye(group,span){
+    const doc=group.ownerDocument,b=span.b,left=span.start*T,right=span.stop*T,w=right-left;
+    const d=eyePath(left,right,0,BRICK);
+    group.append(el(doc,'path',{d,class:'s'+(+span.value+5),'data-bus-eye':'',...(customBus(b)?{style:'fill:'+customBus(b)}:{})}));
+    group.append(el(doc,'path',{d,class:'s1'}));
+    const sub=subEye(b);
+    if(!sub)return;
+    const a=left+w*sub.start,z=left+w*sub.end,shoulder=Math.min(9,w*.34);
+    const y=10, cap=Math.min(4,(z-a)/4), color='#b45309';
+    // Keep the inner hexagon inside the outer cap, without moving the requested times.
+    const top=x=>Math.max(6,10*(1-Math.min((x-left)/shoulder,(right-x)/shoulder)));
+    const p=a+cap,q=z-cap,ap=top(p),aq=top(q);
+    const shape=el(doc,'g',{'data-sub-eye':'',...(group.hasAttribute('data-item')?{'data-visio-group':'Sub-eye'}:{})});
+    shape.append(el(doc,'path',{d:`M${a} ${y}L${p} ${ap}L${q} ${aq}L${z} ${y}L${q} ${20-aq}L${p} ${20-ap}Z`,stroke:color,fill:'#fef3c7','stroke-width':.8}));
+    if(sub.label){
+      const caption=String(sub.label).replace(/\s+/g,' ').trim();
+      const size=Math.min(8,(z-a-cap*2)*1.45/Math.max(1,[...caption].length));
+      shape.append(el(doc,'path',{d:`M${a+cap} ${y}H${z-cap}M${a+cap*2} ${y-cap/2}L${a+cap} ${y}L${a+cap*2} ${y+cap/2}M${z-cap*2} ${y-cap/2}L${z-cap} ${y}L${z-cap*2} ${y+cap/2}`,stroke:color,fill:'none','stroke-width':.8}));
+      if(size>=2){
+        const x=(a+z)/2;
+        shape.append(el(doc,'text',{x,y,'text-anchor':'middle','dominant-baseline':'central',style:`font-size:${size}px;fill:#78350f;stroke:#fef3c7;stroke-width:1.5;paint-order:stroke;text-anchor:middle;dominant-baseline:central`},caption));
+      }
+    }
+    group.append(shape);
+  }
   function drawBusLabels(drawing,spans,tag=false){
     const doc=drawing.ownerDocument;
     const fontPx=44/3,byBus=new Map();
@@ -197,39 +237,68 @@
       const caption=b.value||'Aa';
       const first=spans[i],last=spans[j],next=spans[j+1];
       const start=first.start*T,end=last.stop*T,w=end-start;
-      const shoulder=tag?visioCap(w):prior&&!stepAcross(prior,first)?Math.min(9,w*.35):0;
-      const tail=tag?-visioCap(w):next&&next.value!=='|'&&!stepAcross(last,next)?Math.min(3,(next.stop-next.start)*T/3):0;
+      const eye=eyeBus(b), cap=Math.min(9,w*.34), cy=eye&&subEye(b)?3:10;
+      const shoulder=eye?cap:tag?visioCap(w):prior&&!stepAcross(prior,first)?Math.min(9,w*.35):0;
+      const tail=eye?-cap:tag?-visioCap(w):next&&next.value!=='|'&&!stepAcross(last,next)?Math.min(3,(next.stop-next.start)*T/3):0;
       const left=start+shoulder,right=end+tail,center=(left+right)/2;
       const pad=Math.min(2,(right-left)*.15),inner=right-left-2*pad;
       if(inner<=0)continue;
       const x=left+pad,frame=el(doc,'svg',{x,y:0,width:inner,height:20,viewBox:`${x} 0 ${inner} 20`,overflow:'hidden','data-bus-label':''});
-      const text=el(doc,'text',{x:center,y:10,'text-anchor':'middle','dominant-baseline':'central',style:'text-anchor:middle;dominant-baseline:central',...(tag&&!b.value?{'data-visio-empty':''}:{})},caption);
+      const text=el(doc,'text',{x:center,y:cy,'text-anchor':'middle','dominant-baseline':'central',style:'text-anchor:middle;dominant-baseline:central',...(tag&&!b.value?{'data-visio-empty':''}:{})},caption);
       if(tag)frame.setAttribute("data-item",b.id);
       frame.append(text);drawing.append(frame);
       const rows=lines(caption);
       const est=Math.max(...rows.map(row=>[...row].reduce((n,c)=>n+(/[MW@]/.test(c)?.92:/[A-Z]/.test(c)?.69:/[0-9]/.test(c)?.58:/[iIl/ .]/.test(c)?.35:c.codePointAt(0)>127?1:.56),0)));
-      let size=Math.min(fontPx,19/(1.05*rows.length));
-      if(rows.length>1)text.style.fontSize=size+'px';
+      let size=Math.min(fontPx,(cy===3?6:19)/(1.05*rows.length));
+      if(rows.length>1||cy!==10)text.style.fontSize=size+'px';
       for(let attempt=0;attempt<4;attempt++){
-        if(rows.length>1)multiline(text,caption,center,10,size*1.05);
+        if(rows.length>1)multiline(text,caption,center,cy,size*1.05);
         let box;try{box=text.getBBox?.()}catch{}
         const width=box?.width>0?box.width:text.getComputedTextLength?.()||est*size;
         if(width<=inner+.01){
-          if(box?.width>0){const x=center+(center-box.x-box.width/2);if(rows.length>1)multiline(text,caption,x,10,size*1.05);else text.setAttribute('x',x);}
+          if(box?.width>0){const x=center+(center-box.x-box.width/2);if(rows.length>1)multiline(text,caption,x,cy,size*1.05);else text.setAttribute('x',x);}
           break;
         }
         size=Math.max(.1,size*inner/width*.98);text.style.fontSize=size+'px';
       }
     }
   }
-  function drawStyledClock(svg,drawing,b,spans,fromUnknown){
-    const doc=svg.ownerDocument,p=1/dial(b);
+  const flatY=(mode,line)=>mode==='high'?(line==='c'?3:0):(line==='c'?BRICK-3:BRICK);
+  const traceY=(span,line)=>{
+    const mode=diffMode(span.b);
+    if(mode==='high'||mode==='low')return flatY(mode,line);
+    const y=span.value==='1'?0:BRICK;
+    return line==='c'?BRICK-y:y;
+  };
+  function drawStyledClock(svg,drawing,b,spans,prior){
+    const doc=svg.ownerDocument,p=1/dial(b),mode=diffMode(b);
+    const first=spans[0],last=spans.at(-1);
+    const priorPair=prior?.b?.differential&&prior.b!==b&&diffMode(prior.b)!=='mesh'&&Math.abs(prior.stop-first.start)<EPS;
+    if(mode!=='clock'){
+      const a=first.start*T,z=last.stop*T;
+      if(mode==='mesh'){
+        let d=`M${a} 0H${z}M${a} ${BRICK}H${z}`;
+        for(let x=a;x<z-EPS;x+=8){
+          const next=Math.min(z,x+8);
+          d+=`M${x} 0L${next} ${BRICK}M${x} ${BRICK}L${next} 0`;
+        }
+        drawing.append(el(doc,'path',{d,class:'s1','data-diff-mode':mode}));
+      }else for(const line of ['t','c']){
+        const y=flatY(mode,line),before=priorPair?traceY(prior,line):y;
+        const run=before!==y&&b.clockShape==='slew'?Math.min((z-a)*.45,num(b.slew,DEFAULT_SLEW)*T/100):0;
+        const dash=b.dash??'c';
+        drawing.append(el(doc,'path',{d:`M${a} ${before}L${a+run} ${y}H${z}`,class:'s1','data-clock-line':line,'data-diff-mode':mode,
+          ...(dash===line||dash==='both'?{style:'stroke-dasharray:4 3'}:{})}));
+      }
+      return;
+    }
     // Slew uses reference T. Keep a 10% plateau if it cannot fit in a narrow pulse.
     const half=b.clockShape==='slew'?Math.min(num(b.slew,DEFAULT_SLEW)/100,p*Math.min(ratio(b),1-ratio(b))*.9)/2:0;
-    const first=spans[0],last=spans.at(-1),y=s=>s.value==='1'?0:BRICK;
-    const points=[[first.start,half&&!fromUnknown?BRICK/2:y(first)]];
+    const y=s=>s.value==='1'?0:BRICK;
+    const fromUnknown=b.differential&&prior?.value==='x';
+    const points=[[first.start,half&&!fromUnknown&&!priorPair?BRICK/2:y(first)]];
     const slopes=new Map();
-    if(half&&!fromUnknown){
+    if(half&&!fromUnknown&&!priorPair){
       const next=[Math.min(first.start+half,first.stop),y(first)];points.push(next);slopes.set(first,[points[0],next]);
     }
     for(let i=1;i<spans.length;i++){
@@ -238,14 +307,19 @@
     }
     points.push([last.stop,y(last)]);
     for(const line of b.differential?['t','c']:['t']){
-      const d=points.map(([x,v],i)=>(i?'L':'M')+Number((x*T).toFixed(6))+' '+(line==='c'?BRICK-v:v)).join(' ');
+      const mapped=points.map(([x,v])=>[x,line==='c'?BRICK-v:v]);
+      if(priorPair){
+        const before=traceY(prior,line), [x,y]=mapped[0];
+        if(before!==y)mapped.splice(0,1,[x,before],[Math.min(x+half,first.stop),y]);
+      }
+      const d=mapped.map(([x,v],i)=>(i?'L':'M')+Number((x*T).toFixed(6))+' '+v).join(' ');
       const dash=b.dash??(b.differential?'c':'none'),dashed=dash===line||dash==='both';
       drawing.append(el(doc,'path',{d,class:'s1','data-clock-line':line,
         'data-clock-shape':half?'slew':'square',...(dashed?{style:'stroke-dasharray:4 3'}:{})}));
     }
     for(const s of spans)if(s.edge){
       if(b.differential&&half){
-        const slope=slopes.get(s);if(!slope)continue;
+        const slope=slopes.get(s)||(s===first&&priorPair&&traceY(prior,'t')!==y(first)?[[first.start,traceY(prior,'t')],[Math.min(first.start+half,first.stop),y(first)]]:null);if(!slope)continue;
         const [[x0,y0],[x1,y1]]=slope,dx=(x1-x0)*T,dy=y1-y0,len=Math.hypot(dx,dy);
         if(len<EPS)continue;
         const ux=dx/len,uy=dy/len,tip=[x0*T+dx*.72,y0+dy*.72],length=Math.min(6,len*.55),cx=tip[0]-ux*length,cy=tip[1]-uy*length;
@@ -299,13 +373,14 @@
     const styled=new Map();
     for(const [i,s] of spans.entries()){
       if(styledClock(s.b)){
-        if(!styled.has(s.b))styled.set(s.b,{pieces:[],fromUnknown:s.b.differential&&previous?.value==='x'});
+        if(!styled.has(s.b))styled.set(s.b,{pieces:[],prior:previous});
         styled.get(s.b).pieces.push(s);previous=s;continue;
       }
       const x=s.start*T,w=(s.stop-s.start)*T, prior=previous?.value;
       const group=paint(s.b,s.start);
       // The preview SVG skin draws a complete X at the next tile. Visio instead
       // gives each placed bus its own closed silhouette on its own timestamps.
+      if(eyeBus(s.b)){drawEye(group,s);previous=s;continue;}
       if(tag&&s.b?.kind==='bus'){
         const end=x+w,a=visioCap(w);
         const d=`M${x} 10L${x+a} 0H${end-a}L${end} 10L${end-a} 20H${x+a}Z`;
@@ -348,11 +423,11 @@
         previous=holdGap(s,previous);continue;
       }
       const entering=tag&&!s.clock&&previous?.b?.kind==='bus';
-      if(tag&&!s.clock&&next?.b?.kind==='bus'&&!instantZ(s.b)){
+      if((tag||eyeBus(next?.b))&&!s.clock&&next?.b?.kind==='bus'&&!instantZ(s.b)){
         tail=visioCap(w);
         busJoin(x+w,x+w-tail);
       }
-      if(entering){
+      if(entering||(!s.clock&&eyeBus(previous?.b))){
         if(!instantZ(s.b)){offset=visioCap(w);busJoin(x,x+offset);}
       }else if(s.clock&&(prior!==s.value||s.edge)){
         const yy=s.value==='1'?0:BRICK;
@@ -366,7 +441,11 @@
         cross(x,'after');
         offset=xCap;
       }else if(prior&&prior!=='|'&&(prior!==s.value||(isBus(s.value)&&s.b!==previous?.b))){
-        if(stepAcross(previous,s)){
+        const slew=/^[01]$/.test(prior)&&/^[01]$/.test(s.value)?signalSlew(s.b):0;
+        if(slew){
+          offset=Math.min(slew*T/100,Math.max(0,w-tail));
+          group.append(el(doc,'path',{d:`M${x} ${prior==='1'?0:BRICK}L${x+offset} ${s.value==='1'?0:BRICK}`,class:'s1','data-signal-slew':slew}));
+        }else if(stepAcross(previous,s)){
           const other=s.value==='z'?prior:s.value;
           const lo=other==='0'?10:0,hi=other==='1'?10:20;
           group.append(el(doc,'path',{d:`M${x} ${lo}V${hi}`,class:'s1','data-z-step':''}));
@@ -387,7 +466,7 @@
       if(xBefore)cross(x+w-xCap,'before');
       previous=s;
     }
-    for(const [b,{pieces,fromUnknown}] of styled)drawStyledClock(svg,paint(b),b,pieces,fromUnknown);
+    for(const [b,{pieces,prior}] of styled)drawStyledClock(svg,paint(b),b,pieces,prior);
     const tint=(n,ink)=>{
       if(['s1','s2','s3','s4'].some(c=>n.classList.contains(c)))n.style.stroke=ink;
       else if(n.classList.contains('s6'))n.style.fill=ink;
@@ -533,7 +612,7 @@
         const original=drawing.parentElement.querySelector(':scope > text');
         if(original){
           const labels=pairs[i].map((name,k)=>{
-            const label=original.cloneNode(false);label.setAttribute('data-diff-label',k?'c':'t');
+            const label=original.cloneNode(false);label.setAttribute('data-diff-label',lane.diffOrder==='ct'?(k?'t':'c'):(k?'c':'t'));
             label.setAttribute('y',k?18:2);
             label.textContent=name;return label;
           });
@@ -592,6 +671,7 @@
       resize(svg,g,width-+svg.getAttribute('width'),0,0);
       svg.setAttribute('data-time-origin',origin);svg.setAttribute('data-time-span',span);
     }
+    globalThis.ScratchNotes?.drawAxis?.(g,state,{step:T,count,bottom:layout.yByIndex.at(-1)+layout.heights.at(-1)/2});
     padAnnotations(svg,g);
     return svg;
   }
