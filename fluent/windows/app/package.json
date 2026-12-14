@@ -1,18 +1,77 @@
 {
-  "name":"scratchdrom",
-  "version":"3.3.0",
-  "description":"ScratchDrom timing diagram editor",
-  "author":"HigherIdeal",
-  "license":"MIT",
-  "main":"main.cjs",
-  "private":true,
-  "build":{
-    "appId":"com.higherideal.scratchdrom",
-    "productName":"ScratchDrom",
-    "electronVersion":"39.8.10",
-    "directories":{"output":"../out"},
-    "files":["index.html","main.cjs","cli.cjs","clipboard.cjs","preload.cjs","icon.ico","LICENSE.txt","package.json"],
-    "linux":{"executableName":"scratchdrom","category":"Development"},
-    "win":{"icon":"icon.ico","target":[{"target":"portable","arch":["x64"]}],"signAndEditExecutable":false,"artifactName":"ScratchDrom-${version}-Windows-x64.${ext}"}
+  "name": "scratchdrom",
+  "version": "3.5.0",
+  "description": "ScratchDrom timing diagram editor",
+  "author": "HigherIdeal",
+  "license": "MIT",
+  "main": "main.cjs",
+  "private": true,
+  "build": {
+    "appId": "com.higherideal.scratchdrom",
+    "productName": "ScratchDrom",
+    "electronVersion": "39.8.10",
+    "directories": {
+      "output": "../out"
+    },
+    "files": [
+      "index.html",
+      "main.cjs",
+      "cli.cjs",
+      "clipboard.cjs",
+      "preload.cjs",
+      "icon.ico",
+      "LICENSE.txt",
+      "package.json",
+      "fsdb.cjs",
+      "vcd.cjs",
+      "project.js"
+    ],
+    "linux": {
+      "executableName": "scratchdrom",
+      "category": "Development",
+      "extraResources": [
+        {
+          "from": "converter",
+          "to": "converter",
+          "filter": [
+            "fsdb2vcd",
+            "liblzo2.so.2"
+          ]
+        }
+      ]
+    },
+    "win": {
+      "icon": "icon.ico",
+      "target": [
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "signAndEditExecutable": false,
+      "artifactName": "ScratchDrom-${version}-Windows-x64.${ext}",
+      "extraResources": [
+        {
+          "from": "converter",
+          "to": "converter",
+          "filter": [
+            "fsdb2vcd.exe"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "artifactName": "ScratchDrom-Setup-${version}-Windows-x64.${ext}"
+    }
   }
 }

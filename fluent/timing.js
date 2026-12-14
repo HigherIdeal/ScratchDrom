@@ -12,6 +12,7 @@
     if(b.kind==='special') return v==='gap'||v==='|'?'|':(['x','z','u','d'].includes(v)?v:'x');
     return v==='0'||v==='low'?'0':'1';
   };
+  const clockDelay=b=>b.kind==='clock'&&num(b.phase)>0;
   const clocksym=b=>b.negative?(b.edge?'N':'n'):(b.edge?'P':'p');
   const dial=b=>Math.min(32,Math.max(1/32,num(b.freq,1)));
   const ratio=b=>Math.min(99,Math.max(1,num(b.duty,50)))/100;
@@ -33,7 +34,7 @@
   }
   const waveName=lane=>differentialNames(lane)?.join(' / ')||String(lane.name||' ');
   const blocksOf=l=>[...l.blocks].filter(b=>end(b)>begin(b)).sort((a,b)=>begin(a)-begin(b));
-  const justStock=blocks=>blocks.every(b=>!outer(b)&&!instantZ(b)&&!eyeBus(b)&&!signalSlew(b)&&Number.isInteger(begin(b))&&Number.isInteger(end(b))&&
+  const justStock=blocks=>blocks.every(b=>!clockDelay(b)&&!outer(b)&&!instantZ(b)&&!eyeBus(b)&&!signalSlew(b)&&Number.isInteger(begin(b))&&Number.isInteger(end(b))&&
       (b.kind!=='clock'||(dial(b)===1&&ratio(b)===.5&&!styledClock(b)))&&!(blockValue(b)==='|'&&begin(b)===0));
   const at=(blocks,t)=>blocks.findLast(b=>begin(b)<=t+EPS&&t<end(b)-EPS);
   function standardLane(lane, count) {
@@ -54,9 +55,14 @@
   }
   function events(lane, count) {
     const blocks=blocksOf(lane).filter(b=>!outer(b));
-    const points=[0,count];
+    const points=[0,count],delays=[];
+    const imported=blocks.length>0&&blocks.every(b=>b.source&&b.kind!=='clock');
     for(const b of blocks){
       const start=begin(b),stop=end(b);
+      if(clockDelay(b)){
+        const base=num(b.start);delays.push([base,start]);
+        if(base>0&&base<count)points.push(base);
+      }
       if(start>0&&start<count)points.push(start);
       if(stop>0&&stop<count)points.push(stop);
       if(b.kind==='clock'&&diffMode(b)==='clock'){
@@ -68,9 +74,11 @@
         }
       }
     }
-    const ordered=[...new Set(points.map(p=>Math.round(p*1e8)/1e8))].sort((a,b)=>a-b);
+    const ordered=[...new Set(imported?points:points.map(p=>Math.round(p*1e8)/1e8))].sort((a,b)=>a-b);
     return ordered.slice(0,-1).map((start,i)=>{
-      const stop=ordered[i+1],b=at(blocks,(start+stop)/2);
+      const stop=ordered[i+1],mid=start+(stop-start)/2;
+      const b=imported?blocks.findLast(b=>begin(b)<=start&&start<end(b)):at(blocks,mid);
+      if(!b&&delays.some(([a,z])=>mid>=a&&mid<z))return {start,stop,blank:true,value:'x'};
       if(b?.kind!=='clock') return {start,stop,b,value:blockValue(b)};
       const mode=diffMode(b);
       if(mode!=='clock')return {start,stop,b,value:mode==='high'?'1':mode==='low'?'0':'x',clock:true};
@@ -230,7 +238,7 @@
       if(s.b?.kind==='bus'){
         if(!byBus.has(s.b))byBus.set(s.b,[i,i,held]);else byBus.get(s.b)[1]=i;
       }
-      held=s.value==='|'?holdGap(s,held):s;
+      held=s.blank?null:s.value==='|'?holdGap(s,held):s;
     });
     for(const [b,[i,j,prior]] of byBus){
       if(!b.value&&!tag)continue;
@@ -239,7 +247,7 @@
       const start=first.start*T,end=last.stop*T,w=end-start;
       const eye=eyeBus(b), cap=Math.min(9,w*.34), cy=eye&&subEye(b)?3:10;
       const shoulder=eye?cap:tag?visioCap(w):prior&&!stepAcross(prior,first)?Math.min(9,w*.35):0;
-      const tail=eye?-cap:tag?-visioCap(w):next&&next.value!=='|'&&!stepAcross(last,next)?Math.min(3,(next.stop-next.start)*T/3):0;
+      const tail=eye?-cap:tag?-visioCap(w):next&&!next.blank&&next.value!=='|'&&!stepAcross(last,next)?Math.min(3,(next.stop-next.start)*T/3):0;
       const left=start+shoulder,right=end+tail,center=(left+right)/2;
       const pad=Math.min(2,(right-left)*.15),inner=right-left-2*pad;
       if(inner<=0)continue;
@@ -372,6 +380,7 @@
     let previous=null;
     const styled=new Map();
     for(const [i,s] of spans.entries()){
+      if(s.blank){previous=null;continue;}
       if(styledClock(s.b)){
         if(!styled.has(s.b))styled.set(s.b,{pieces:[],prior:previous});
         styled.get(s.b).pieces.push(s);previous=s;continue;
@@ -392,7 +401,7 @@
       let tail=0;
       const xAfter=s.value==='x'&&previous?.clock&&previous.b.differential;
       const next=spans[i+1];
-      const xBefore=s.value==='x'&&next?.clock&&next.b.differential;
+      const xBefore=s.value==='x'&&!next?.blank&&next?.clock&&next.b.differential;
       // Put the 6px X caps inside the unknown interval so CK_t/CK_c retain
       // their original edge times. Share the width if X is between two pairs.
       const xCap=Math.min(6,w/(xAfter&&xBefore?2:1));

@@ -42,8 +42,11 @@ if(args[0]==='--cli'){
     process.stdout.write(message+'\n',()=>app.exit(code));
   }
   const failed=(e,code='COMMAND_FAILED')=>finish(JSON.stringify({protocol:1,version:VERSION,ok:false,error:{code,message:e.message}}),1);
-  watchdog=setTimeout(()=>failed(Error('CLI timed out after 60 seconds.'),'TIMEOUT'),60000);
-  run(args.slice(1),render).then(r=>finish(r.help??JSON.stringify({protocol:1,version:VERSION,ok:true,...r}),0),failed);
+  // Large conversions manage their own temp lifecycle; do not force-exit mid-cleanup.
+  if(!['fsdb-import','fsdb-signals'].includes(args[1]))
+    watchdog=setTimeout(()=>failed(Error('CLI timed out after 60 seconds.'),'TIMEOUT'),60000);
+  const engine=path.join(app.isPackaged?process.resourcesPath:__dirname,'converter',process.platform==='win32'?'fsdb2vcd.exe':'fsdb2vcd');
+  run(args.slice(1),render,engine).then(r=>finish(r.help??JSON.stringify({protocol:1,version:VERSION,ok:true,...r}),0),failed);
 }else{
   app.whenReady().then(openEditor);
   app.on('window-all-closed',()=>app.quit());

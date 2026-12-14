@@ -103,3 +103,24 @@ npx --no-install electron-builder --projectDir fluent/windows/app --win portable
 Linux x64 ZIP은 Linux x86-64 빌드 호스트에서 `npm ci` 후 `sh fluent/linux/package.sh`로 생성합니다.
 
 [WaveDrom 라이선스 및 저작권 고지](dist/vendor/WaveDrom-LICENSE.txt)
+
+## FSDB의 필요한 구간만 ScratchDrom으로 가져오기 (3.5.0)
+
+Windows PowerShell:
+
+```powershell
+Start-Process -Wait -NoNewWindow .\ScratchDrom-3.5.0-Windows-x64.exe -ArgumentList '--cli fsdb-import --fsdb capture.fsdb --start 0ns --clock 50ns --cycles 2 --signals system.clock,system.reset --out window.json'
+```
+
+Linux x64:
+
+```sh
+./scratchdrom-cli fsdb-import --fsdb capture.fsdb --start 0ns --clock 50ns --cycles 2 --signals system.clock,system.reset --out window.json
+```
+
+- `--clock`은 선택한 **가장 빠른 클럭의 전체 주기**, 즉 1T입니다. 자동 검출하지 않습니다. `--start`는 원본 덤프의 절대 시간이고 `--cycles`는 정수 T 개수입니다. 한 번에 1–512 T를 가져올 수 있습니다. 두 시간 옵션은 `ns`, `ps`, `ticks` 등을 받습니다.
+- 예제는 `[0ns, 100ns)`입니다. 시작 직전 값이 이어지며 끝 경계 변화는 포함되지 않습니다. 분수 단위 전이 및 X/Z는 격자에 반올림하지 않습니다. 출력 JSON을 기존 편집기의 **열기**로 열 수 있습니다. 원본 tick은 가져오기 당시의 기록이며, 이후 블록 편집으로 갱신되지 않습니다.
+- `fsdb-signals --fsdb capture.fsdb --filter system.`으로 경로를 찾을 수 있습니다. 덤프가 32개 행보다 크면 `--signals`로 최대 32개의 정확한 경로를 쉼표로 구분해 지정하세요. 신호 조회는 필터당 처음 200개까지 반환합니다.
+- 변환은 로컬에서 네이티브 C 엔진으로 진행합니다. Verdi/Python은 필요하지 않습니다. 전체 임시 VCD를 먼저 생성하고 나서 지정 구간만 저장하므로 임시 디스크 여유가 필요합니다. 출력을 덮어쓰지 않으며 미지원 FSDB는 오류를 표시합니다. 헤드리스 RHEL 8에서는 기존 CLI처럼 Xvfb와 xauth가 필요합니다.
+
+위상 지연을 준 클럭은 지연된 앞 구간을 빈 상태로 표시합니다. 직접 놓은 Unknown(X) 값은 그대로 남습니다. 순정 WaveDrom으로 내보낼 때에는 표현 가능한 형식으로 근사하며, ScratchDrom 렌더링과 SVG·PNG·Visio는 빈 구간을 유지합니다.

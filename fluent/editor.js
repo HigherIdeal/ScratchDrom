@@ -298,7 +298,7 @@ function cropped(){
  const rowIndex=new Map(st.lanes.map((l,i)=>[l.id,i]));
  let first=Infinity,last=-1,lo=Infinity,hi=-Infinity;
  const mark=(i,a,b)=>{first=Math.min(first,i);last=Math.max(last,i);lo=Math.min(lo,a);hi=Math.max(hi,b)};
- st.lanes.forEach((l,i)=>l.blocks.forEach(b=>mark(i,pos(b),end(b))));
+ st.lanes.forEach((l,i)=>l.blocks.forEach(b=>mark(i,b.kind==='clock'&&b.phase>0?b.start:pos(b),end(b))));
  st.arrows.forEach(a=>[a.a,a.b].forEach(p=>mark(rowIndex.get(p.lane),p.time,p.time)));
  for(const a of st.annotations||[])for(const p of [a.a,a.b,a.at].filter(Boolean)){
   const t=a.kind==='text'?Math.max(0,Math.min(p.time,st.cycles)):p.time;
@@ -1427,7 +1427,11 @@ function readProject(raw,title,warnings){
   assert(l.diffOrder==null||['tc','ct'].includes(l.diffOrder),'차동 신호 순서가 올바르지 않습니다.');
   assert(l.differentialNames==null||Array.isArray(l.differentialNames)&&l.differentialNames.length===2&&l.differentialNames.every(x=>typeof x==='string'&&x.length>0&&x.length<=48),'차동 신호 이름이 올바르지 않습니다.');
   for(const b of l.blocks){
-   register(b.id);assert(Object.hasOwn(kinds,b.kind)&&b.kind!=='arrow'&&n(b.start,0,MAX_T-1/16)&&n(b.len,1/16,MAX_T)&&n(b.phase,0,MAX_PHASE)&&pos(b)+b.len<=p.cycles+1e-8,'블록 시작, 길이 또는 위상 값이 올바르지 않습니다.');
+   // Captured windows retain exact ticks and can contain sub-1/16T pulses.
+   // Ordinary, hand-created project blocks keep the existing minimum.
+   const exactCapture=p.sourceTime?.format==='VCD'&&b.source&&
+    /^\d{1,22}$/.test(b.source.startTick)&&/^\d{1,22}$/.test(b.source.endTick)&&BigInt(b.source.startTick)<BigInt(b.source.endTick);
+   register(b.id);assert(Object.hasOwn(kinds,b.kind)&&b.kind!=='arrow'&&n(b.start,0,exactCapture?MAX_T:MAX_T-1/16)&&n(b.len,exactCapture?Number.MIN_VALUE:1/16,MAX_T)&&n(b.phase,0,MAX_PHASE)&&pos(b)+b.len<=p.cycles+1e-8,'블록 시작, 길이 또는 위상 값이 올바르지 않습니다.');
    assert(typeof b.value==='string'&&b.value.length<=120,'블록 값이 올바르지 않습니다.');
    if(b.kind==='clock')assert(freqs.includes(b.freq)&&n(b.duty,1,99)&&typeof b.edge==='boolean'&&typeof b.negative==='boolean'&&(b.clockShape==null||['square','slew'].includes(b.clockShape))
     &&(b.slew==null||n(b.slew,1,45))&&(b.differential==null||typeof b.differential==='boolean')

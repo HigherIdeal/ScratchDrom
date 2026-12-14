@@ -13,6 +13,8 @@ const commands={
   inspect:'inspect --project diagram.json',
   apply:'apply --request edits.json [--project diagram.json] [--dry-run | --out next.json]',
   export:'export --project diagram.json --out figure.png|figure.svg|figure.vsdx|figure.wave.json [--replace]',
+  'fsdb-import':'fsdb-import --fsdb capture.fsdb --start 200ns --clock 2ns --cycles 16 [--signals top.ck,top.dq] --out window.json',
+  'fsdb-signals':'fsdb-signals --fsdb capture.fsdb [--filter top.]',
   schema:'schema'
 };
 const blockOptions={
@@ -249,10 +251,28 @@ function parse(args,allowed,flags=[]){
  }
  return opts;
 }
-async function run(argv,render){
+async function run(argv,render,engine){
  const [cmd,...args]=argv;
  if(!cmd||cmd==='--help'||args.includes('--help'))return {help:cmd&&own(commands,cmd)?commands[cmd]+'\n\n'+help:help};
  if(cmd==='schema'){parse(args,[]);return {data:schema};}
+ if(cmd==='fsdb-import'||cmd==='fsdb-signals'){
+  const list=cmd==='fsdb-signals';
+  const o=parse(args,list?['--fsdb','--filter']:['--fsdb','--start','--clock','--cycles','--signals','--out']);
+  need(engine,'Native FSDB converter is not installed.');
+  need(o['--fsdb'],commands[cmd]);
+  if(!list){
+   need(o['--start']&&o['--clock']&&o['--out']&&/^[1-9]\d{0,5}$/.test(o['--cycles']||'')&&+o['--cycles']<=512,commands[cmd]+' (1–512 T)');
+   need(path.extname(o['--out']).toLowerCase()==='.json','FSDB output must end in .json.');
+  }
+  const data=await require('./fsdb.cjs').importFsdb(engine,o['--fsdb'],{
+   list,start:o['--start'],clock:o['--clock'],cycles:o['--cycles'],signals:o[list?'--filter':'--signals']
+  });
+  if(list)return {data};
+  await render('validate',data);
+  const serialized=JSON.stringify(data)+'\n';
+  need(Buffer.byteLength(serialized)<=MAX,'Project exceeds 8 MB; choose fewer signals or a shorter window.');
+  return {path:await output(o['--out'],serialized),...shape(data.project),sourceTime:data.project.sourceTime};
+ }
  if(cmd==='inspect'){
   const o=parse(args,['--project']);need(o['--project'],commands.inspect);
   const file=path.resolve(o['--project']),p=await render('validate',await json(file));
