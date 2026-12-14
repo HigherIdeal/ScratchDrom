@@ -31,6 +31,7 @@ jobs:
         shell: bash
         run: echo "TEST_ROOT=$RUNNER_TEMP/scratchdrom-350" >> "$GITHUB_ENV"
       - name: Download exact draft artifacts and pinned FSDB fixture
+        id: download
         shell: bash
         run: |
           set -euo pipefail
@@ -54,14 +55,19 @@ jobs:
           fi
           curl -fsSL 'https://raw.githubusercontent.com/toem/impulse.playground.eda/24acd767088169e535e25e40677537b7aa4ce11e/1%20waveforms/3_verilog.fsdb' -o "$TEST_ROOT/capture.fsdb"
           (cd "$TEST_ROOT"; echo 'de19a41e5f273d2264472762fd8d9b46d218b73081294c9a2cd1d84da710701d  capture.fsdb' | sha256sum -c -)
-      - name: Test Windows portable and installed application
+      - name: Test Windows portable
         if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $fixture = Join-Path $env:TEST_ROOT 'capture.fsdb'
+          node fluent/windows/fsdb-cli-test.cjs (Join-Path $env:TEST_ROOT 'ScratchDrom-3.5.0-Windows-x64.exe') "$fixture" --portable
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Test Windows installer
+        if: runner.os == 'Windows' && !cancelled() && steps.download.outcome == 'success'
         shell: pwsh
         run: |
           $install = Join-Path $env:RUNNER_TEMP 'sd350-installed'
           $fixture = Join-Path $env:TEST_ROOT 'capture.fsdb'
-          node fluent/windows/fsdb-cli-test.cjs (Join-Path $env:TEST_ROOT 'ScratchDrom-3.5.0-Windows-x64.exe') "$fixture"
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $installer = Join-Path $env:TEST_ROOT 'ScratchDrom-Setup-3.5.0-Windows-x64.exe'
           $setup = Start-Process -Wait -PassThru -FilePath $installer -ArgumentList "/S","/D=$install"
           if ($setup.ExitCode -ne 0) { exit $setup.ExitCode }

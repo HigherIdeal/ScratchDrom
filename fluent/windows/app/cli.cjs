@@ -58,7 +58,9 @@ ${Object.values(commands).map(s=>'  scratchdrom-cli '+s).join('\n')}
   scratchdrom-cli --help | <command> --help
 Windows: ScratchDrom.exe --cli <command> or scratchdrom-cli.cmd.
 Linux: ./scratchdrom --cli <command> or ./scratchdrom-cli.
-Pipe stdout/stderr separately; stdout is one JSON object, not image data (except help).
+Pipe stdout/stderr separately on Linux or the installed Windows app.
+Portable Windows: use --cwd DIR --result FILE to write the CLI response to a new file;
+the NSIS launcher does not necessarily forward stdout. Default portable cwd is the EXE folder.
 Exit 0 on success, 1 on error. Use schema for options and a complete example.
 Project and request use UTF-8 JSON files. Relative paths resolve from the caller's cwd.`;
 

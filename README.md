@@ -109,7 +109,7 @@ Linux x64 ZIP은 Linux x86-64 빌드 호스트에서 `npm ci` 후 `sh fluent/lin
 Windows PowerShell:
 
 ```powershell
-Start-Process -Wait -NoNewWindow .\ScratchDrom-3.5.0-Windows-x64.exe -ArgumentList '--cli fsdb-import --fsdb capture.fsdb --start 0ns --clock 50ns --cycles 2 --signals system.clock,system.reset --out window.json'
+Start-Process -Wait -NoNewWindow .\ScratchDrom-3.5.0-Windows-x64.exe -ArgumentList '--cli fsdb-import --fsdb capture.fsdb --start 0ns --clock 50ns --cycles 2 --signals system.clock,system.reset --out window.json --result result.json'
 ```
 
 Linux x64:
@@ -118,6 +118,7 @@ Linux x64:
 ./scratchdrom-cli fsdb-import --fsdb capture.fsdb --start 0ns --clock 50ns --cycles 2 --signals system.clock,system.reset --out window.json
 ```
 
+- Windows 포터블의 `--result`는 CLI 응답을 새 파일에 저장합니다. 상대 경로는 포터블 EXE 폴더 기준이며, 다른 작업 폴더는 절대 경로 `--cwd`로 지정할 수 있습니다.
 - `--clock`은 선택한 **가장 빠른 클럭의 전체 주기**, 즉 1T입니다. 자동 검출하지 않습니다. `--start`는 원본 덤프의 절대 시간이고 `--cycles`는 정수 T 개수입니다. 한 번에 1–512 T를 가져올 수 있습니다. 두 시간 옵션은 `ns`, `ps`, `ticks` 등을 받습니다.
 - 예제는 `[0ns, 100ns)`입니다. 시작 직전 값이 이어지며 끝 경계 변화는 포함되지 않습니다. 분수 단위 전이 및 X/Z는 격자에 반올림하지 않습니다. 출력 JSON을 기존 편집기의 **열기**로 열 수 있습니다. 원본 tick은 가져오기 당시의 기록이며, 이후 블록 편집으로 갱신되지 않습니다.
 - `fsdb-signals --fsdb capture.fsdb --filter system.`으로 경로를 찾을 수 있습니다. 덤프가 32개 행보다 크면 `--signals`로 최대 32개의 정확한 경로를 쉼표로 구분해 지정하세요. 신호 조회는 필터당 처음 200개까지 반환합니다.
