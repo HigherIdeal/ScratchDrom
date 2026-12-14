@@ -14,8 +14,8 @@
 - **RHEL 8 x86-64**: ZIP을 풀고 터미널에서 아래 명령을 실행합니다. 별도 ScratchDrom 설치, Node.js, npm, 인터넷 연결은 필요 없습니다. 데스크톱 앱은 그래픽 세션이 필요합니다.
 
 ```sh
-unzip ScratchDrom-3.5.1-RHEL8-x64.zip
-cd ScratchDrom-3.5.1-RHEL8-x64
+unzip ScratchDrom-3.5.2-RHEL8-x64.zip
+cd ScratchDrom-3.5.2-RHEL8-x64
 ./scratchdrom
 ```
 
