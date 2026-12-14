@@ -1,0 +1,72 @@
+# ScratchDrom 사용 가이드
+
+ScratchDrom은 타이밍도를 블록으로 편집하고, 이미지나 Visio로 내보내는 도구입니다. [최신 릴리스](https://github.com/HigherIdeal/ScratchDrom/releases/latest)에서 운영체제에 맞는 파일을 받으세요.
+
+## 설치와 실행
+
+- **Windows x64 포터블:** `ScratchDrom-3.5.1-Windows-x64.exe`를 실행합니다. 압축 해제나 별도 변환기 설치는 필요 없습니다.
+- **Windows x64 설치판:** `ScratchDrom-Setup-3.5.1-Windows-x64.exe`로 설치한 뒤 시작 메뉴에서 엽니다. 두 EXE 모두 미서명입니다. 사내 정책으로 차단되면 정책을 우회하지 말고 관리자에게 문의하세요.
+- **Linux x64, RHEL 8 계열:** `ScratchDrom-3.5.1-RHEL8-x64.zip`을 풀고 그 폴더에서 `./scratchdrom`을 실행합니다. 헤드리스 CLI에서 이미지 렌더링을 하려면 Xvfb와 xauth가 필요합니다.
+
+```sh
+unzip ScratchDrom-3.5.1-RHEL8-x64.zip
+cd ScratchDrom-3.5.1-RHEL8-x64
+./scratchdrom
+```
+
+## 타이밍도 만들기
+
+1. 왼쪽에서 신호나 그룹을 추가하고 Clock·Signal·Data Bus 블록을 필요한 위치에 놓습니다.
+2. 블록을 더블클릭하면 속성을, 버스의 글자를 더블클릭하면 값을 편집할 수 있습니다. 글자는 **Ctrl+Enter**로 적용합니다. 위상 지연은 기준 주기 `T` 단위입니다. 예를 들어 1× 클럭의 90°는 `0.25 T`입니다.
+3. 블록과 신호 행의 순서를 끌어서 조정하고, **저장**으로 편집용 JSON을 만듭니다. **열기**는 ScratchDrom JSON과 WaveDrom WaveJSON/JSON5를 지원합니다.
+4. 하단 파형에서 내보내거나 **새 창에서 보기**를 선택합니다. 새 창은 편집 내용을 따라가며, Ctrl+휠로 확대하고 드래그로 이동할 수 있습니다.
+
+## 화살표
+
+화살표 도구를 선택하고, 시작과 끝을 차례로 클릭합니다. 더블클릭해 선 모양, 화살촉, 색, 가운데 라벨, 양 끝 이름을 수정합니다. 양 끝을 비워 두어도 됩니다.
+
+| 모양 | WaveDrom 예 | 특징 |
+|---|---|---|
+| S자 곡선 | `a~>b` | 가운데서 휘는 방향이 바뀝니다. |
+| 끝 쪽 곡선 | `a-~>b` | 끝 쪽에서 높이가 바뀌는 모양입니다. |
+| 시작 쪽 곡선 | `a~->b` | 시작 쪽에서 높이가 바뀌는 모양입니다. |
+| 자유 곡선 | WaveJSON 내보내기에서 `~`로 근사 | 편집기에서 곡률 손잡이를 움직입니다. |
+
+WaveDrom의 소문자 노드 이름은 표시되고, 대문자 노드 이름은 위치만 지정합니다. 선에 붙는 라벨과 양 끝 이름은 서로 독립적입니다. 원본 WaveJSON과 모든 레이아웃·제목·스타일이 일치한다는 의미는 아닙니다.
+
+## FSDB의 필요한 구간만 가져오기
+
+FSDB 파일은 명령으로 편집용 JSON으로 바꾼 뒤 **열기**로 불러옵니다. 변환 엔진은 배포 파일에 들어 있습니다. Verdi, Python, 별도 Converter Source ZIP은 실행에 필요하지 않습니다.
+
+Linux:
+
+```sh
+./scratchdrom-cli fsdb-signals --fsdb capture.fsdb --filter top.
+./scratchdrom-cli fsdb-import --fsdb capture.fsdb --start 200ns --clock 2ns --cycles 16 --signals top.ck,top.dq --out window.json
+```
+
+Windows 포터블 PowerShell, EXE와 FSDB를 같은 폴더에 둔 경우:
+
+```powershell
+Start-Process -Wait -NoNewWindow .\ScratchDrom-3.5.1-Windows-x64.exe -ArgumentList '--cli fsdb-import --fsdb capture.fsdb --start 200ns --clock 2ns --cycles 16 --signals top.ck,top.dq --out window.json --result result.json'
+```
+
+- `--start`는 원본 덤프의 절대 시작 시각입니다.
+- `--clock`은 가장 빠른 기준 클럭의 **전체 주기 1T**입니다. 자동 검출하지 않습니다. 물리 시간이나 `ticks`로 입력합니다.
+- `--cycles`는 1–512 T입니다. 이 예는 `[200ns, 232ns)`를 가져옵니다.
+- `--signals`는 최대 32개 경로를 쉼표로 구분합니다. 정확한 이름은 `fsdb-signals`로 찾으세요. 공백이 든 경로를 쓸 때는 인수를 따옴표로 묶으세요.
+- 창의 시작 직전 값과 X/Z 상태를 보존합니다. 미지원 FSDB는 오류를 알리며, 변환 과정에서 전체 임시 VCD를 쓰므로 디스크 여유가 필요합니다.
+- Windows 포터블의 상대 경로는 EXE 폴더 기준입니다. 다른 폴더는 `--cwd`의 절대 경로로 지정합니다. `--result`는 명령 상태를 새 파일로 남깁니다.
+
+## 내보내기와 자동화
+
+GUI 내보내기는 PNG, SVG, Visio VSDX 및 WaveJSON을 지원합니다. 편집을 계속하려면 프로젝트 JSON도 따로 저장하세요.
+
+```sh
+./scratchdrom-cli --help
+./scratchdrom-cli schema
+./scratchdrom-cli inspect --project window.json
+./scratchdrom-cli export --project window.json --out window.svg
+```
+
+Agent용 명령 구조와 입력 예제는 [Agent Skill](../skills/scratchdrom/SKILL.md), CLI 명령 및 출력 포맷은 `schema`를 참고하세요.
