@@ -43,7 +43,7 @@
     if(next.kind==='clock')return clocksym(held)===clocksym(next);
     return blockValue(held)===blockValue(next);
   }
-  function standardLane(lane, count) {
+  function standardLane(lane, count, flatGapLevels=false) {
     if(lane.waveSpacer&&!lane.blocks.length)return {};
     const blocks=blocksOf(lane).filter(b=>!outer(b));
     let wave='',data=[],prev=null,held=null,gap=false;
@@ -53,7 +53,9 @@
         wave+=i&&b===prev?'.':i?'|':'x';
         gap=true;
       }else{
-        if(i&&(b===prev||(gap&&carriesGap(held,b))))wave+='.';
+        // A same-level reassertion after a gap has no visible edge. Preserve the token in WaveJSON export.
+        const levelHeld=flatGapLevels&&held?.kind==='signal'&&b?.kind==='signal'&&blockValue(held)===v;
+        if(i&&(b===prev||(gap&&(levelHeld||carriesGap(held,b)))))wave+='.';
         else if(b?.kind==='clock')wave+=clocksym(b);
         else {
           wave+=v;
@@ -629,7 +631,7 @@
     const pairs=lanes.map(differentialNames);
     const widest=values=>values.flatMap(lines).reduce((a,b)=>estimateName(a,1)>estimateName(b,1)?a:b,' ');
     const data=lanes.map((l,i)=>{
-      const signal=flags[i]&&!(l.waveSpacer&&!l.blocks.length)?standardLane(l,count):{name:String(l.name||' '),wave:'x'+'.'.repeat(count-1)};
+      const signal=flags[i]&&!(l.waveSpacer&&!l.blocks.length)?standardLane(l,count,true):{name:String(l.name||' '),wave:'x'+'.'.repeat(count-1)};
       signal.name=widest(pairs[i]||[signal.name]);
       return signal;
     });
