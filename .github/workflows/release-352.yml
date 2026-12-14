@@ -3,7 +3,7 @@ name: Build, verify and release ScratchDrom 3.5.2
 on:
   push:
     branches: ['release/3.5.2']
-    paths: ['.github/workflows/release-351.yml']
+    paths: ['.github/workflows/release-352.yml']
   workflow_dispatch:
 
 permissions:
