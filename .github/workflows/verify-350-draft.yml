@@ -1,0 +1,86 @@
+name: Verify ScratchDrom 3.5.0 draft binaries
+
+on:
+  push:
+    branches: ['release/3.5.0']
+    paths: ['.github/workflows/verify-350-draft.yml']
+  workflow_dispatch:
+
+# Draft assets require repository push access. The job only reads release assets.
+permissions:
+  contents: write
+
+jobs:
+  smoke:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-22.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 18
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Set test workspace
+        shell: bash
+        run: echo "TEST_ROOT=$RUNNER_TEMP/scratchdrom-350" >> "$GITHUB_ENV"
+      - name: Download exact draft artifacts and pinned FSDB fixture
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$TEST_ROOT"
+          tag=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '.[] | select(.tag_name == "v3.5.0" and .draft) | .id' | head -1)
+          test -n "$tag"
+          download() {
+            local name="$1" id
+            id=$(gh api "repos/$GITHUB_REPOSITORY/releases/$tag/assets" --jq ".[] | select(.name == \"$name\") | .id")
+            test -n "$id"
+            gh api -H 'Accept: application/octet-stream' "repos/$GITHUB_REPOSITORY/releases/assets/$id" > "$TEST_ROOT/$name"
+          }
+          download SHA256SUMS.txt
+          if [ "$RUNNER_OS" = Windows ]; then
+            download ScratchDrom-3.5.0-Windows-x64.exe
+            download ScratchDrom-Setup-3.5.0-Windows-x64.exe
+            (cd "$TEST_ROOT"; grep '\.exe$' SHA256SUMS.txt | sha256sum -c -)
+          else
+            download ScratchDrom-3.5.0-RHEL8-x64.zip
+            (cd "$TEST_ROOT"; grep '\.zip$' SHA256SUMS.txt | sha256sum -c -)
+          fi
+          curl -fsSL 'https://raw.githubusercontent.com/toem/impulse.playground.eda/24acd767088169e535e25e40677537b7aa4ce11e/1%20waveforms/3_verilog.fsdb' -o "$TEST_ROOT/capture.fsdb"
+          (cd "$TEST_ROOT"; echo 'de19a41e5f273d2264472762fd8d9b46d218b73081294c9a2cd1d84da710701d  capture.fsdb' | sha256sum -c -)
+      - name: Test Windows portable and installed application
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $install = Join-Path $env:RUNNER_TEMP 'sd350-installed'
+          $fixture = Join-Path $env:TEST_ROOT 'capture.fsdb'
+          node fluent/windows/fsdb-cli-test.cjs (Join-Path $env:TEST_ROOT 'ScratchDrom-3.5.0-Windows-x64.exe') "$fixture"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $installer = Join-Path $env:TEST_ROOT 'ScratchDrom-Setup-3.5.0-Windows-x64.exe'
+          $setup = Start-Process -Wait -PassThru -FilePath $installer -ArgumentList "/S","/D=$install"
+          if ($setup.ExitCode -ne 0) { exit $setup.ExitCode }
+          node fluent/windows/fsdb-cli-test.cjs (Join-Path $install 'ScratchDrom.exe') "$fixture"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Test Linux archive on Rocky Linux 8 without bypassing the Chromium sandbox
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          unzip -q "$TEST_ROOT/ScratchDrom-3.5.0-RHEL8-x64.zip" -d "$TEST_ROOT"
+          docker run --rm --cap-add SYS_ADMIN --ulimit core=0 --security-opt seccomp=unconfined --security-opt apparmor=unconfined \
+            -v "$TEST_ROOT:/release:ro" rockylinux:8 /bin/bash -ec '
+              dnf -qy --setopt=install_weak_deps=False install gtk3 nss alsa-lib mesa-libgbm libxkbcommon libXcomposite libXdamage libXrandr cups-libs dejavu-sans-fonts xorg-x11-server-Xvfb xorg-x11-xauth python3
+              h=$(mktemp -d)
+              chown nobody:nobody "$h"
+              cd "$h"
+              runuser -u nobody -- env HOME="$h" /release/ScratchDrom-3.5.0-RHEL8-x64/scratchdrom-cli fsdb-import --fsdb /release/capture.fsdb --start 0ns --clock 50ns --cycles 2 --signals system.clock,system.reset --out window.json
+              runuser -u nobody -- env HOME="$h" /release/ScratchDrom-3.5.0-RHEL8-x64/scratchdrom-cli export --project window.json --out window.svg
+              python3 -c "import json; p=json.load(open(\"window.json\"))[\"project\"]; assert p[\"sourceTime\"][\"endTickExclusive\"]==\"10000\"; assert p[\"cycles\"]==2; assert len(p[\"lanes\"])==2"
+              grep -q system.clock window.svg
+            '
