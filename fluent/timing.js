@@ -37,17 +37,29 @@
   const justStock=blocks=>blocks.every(b=>!clockDelay(b)&&!outer(b)&&!instantZ(b)&&!eyeBus(b)&&!signalSlew(b)&&Number.isInteger(begin(b))&&Number.isInteger(end(b))&&
       (b.kind!=='clock'||(dial(b)===1&&ratio(b)===.5&&!styledClock(b)))&&!(blockValue(b)==='|'&&begin(b)===0));
   const at=(blocks,t)=>blocks.findLast(b=>begin(b)<=t+EPS&&t<end(b)-EPS);
+  function carriesGap(held,next){
+    if(!held||!next||held.kind!==next.kind||next.waveContinue===false)return false;
+    if(next.kind==='bus')return next.waveContinue===true&&blockValue(held)===blockValue(next)&&held.value===next.value;
+    if(next.kind==='clock')return clocksym(held)===clocksym(next);
+    return blockValue(held)===blockValue(next);
+  }
   function standardLane(lane, count) {
+    if(lane.waveSpacer&&!lane.blocks.length)return {};
     const blocks=blocksOf(lane).filter(b=>!outer(b));
-    let wave='',data=[],prev=null;
+    let wave='',data=[],prev=null,held=null,gap=false;
     for(let i=0;i<count;i++){
-      const b=at(blocks,i);
-      if(i&&b===prev)wave+='.';
-      else if(b?.kind==='clock')wave+=clocksym(b);
-      else {
-        const v=blockValue(b);
-        wave+=v==='|'?(i?'|':'x'):v;
-        if(b?.kind==='bus')data.push(String(b.value??''));
+      const b=at(blocks,i),v=blockValue(b);
+      if(v==='|'){
+        wave+=i&&b===prev?'.':i?'|':'x';
+        gap=true;
+      }else{
+        if(i&&(b===prev||(gap&&carriesGap(held,b))))wave+='.';
+        else if(b?.kind==='clock')wave+=clocksym(b);
+        else {
+          wave+=v;
+          if(b?.kind==='bus')data.push(String(b.value??''));
+        }
+        gap=false;held=b;
       }
       prev=b;
     }
@@ -90,17 +102,21 @@
     });
   }
   function coarseLane(lane,count,scale){
+    if(lane.waveSpacer&&!lane.blocks.length)return {};
     const spans=events(lane,count);
     const data=[], wave=[];
-    let j=0,prev=-1;
+    let j=0,prev=-1,held=null,gap=false;
     for(let i=0;i<count*scale;i++){
       const t=i/scale+EPS;
       while(j+1<spans.length&&spans[j].stop<=t)j++;
       const s=spans[j];
       if(j===prev)wave.push('.');
       else {
-        wave.push(s.value==='|'?(i?'|':'x'):s.clock&&diffMode(s.b)==='clock'?(s.edge?(s.value==='1'?'H':'L'):s.value==='1'?'h':'l'):s.value);
-        if(s.b?.kind==='bus')data.push(String(s.b.value??''));
+        const continued=gap&&held&&held.value===s.value&&carriesGap(held.b,s.b)&&(!s.clock||!s.edge);
+        wave.push(continued?'.':s.value==='|'?(i?'|':'x'):s.clock&&diffMode(s.b)==='clock'?(s.edge?(s.value==='1'?'H':'L'):s.value==='1'?'h':'l'):s.value);
+        if(!continued&&s.b?.kind==='bus')data.push(String(s.b.value??''));
+        gap=s.value==='|';
+        if(!gap)held=s;
       }
       prev=j;
     }
@@ -152,7 +168,7 @@
     if(!arrows.length)return [];
     const chars='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';
     const assigned=new Set();
-    const nodes=signal.map(s=>Array(s.wave.length).fill('.'));
+    const nodes=signal.map(s=>Array(s.wave?.length||0).fill('.'));
     const point=p=>{
       let row=lanes.findIndex(l=>String(l.id)===String(p?.lane));
       if(row<0&&Number.isInteger(p?.lane))row=p.lane;
@@ -613,7 +629,7 @@
     const pairs=lanes.map(differentialNames);
     const widest=values=>values.flatMap(lines).reduce((a,b)=>estimateName(a,1)>estimateName(b,1)?a:b,' ');
     const data=lanes.map((l,i)=>{
-      const signal=flags[i]?standardLane(l,count):{name:String(l.name||' '),wave:'x'+'.'.repeat(count-1)};
+      const signal=flags[i]&&!(l.waveSpacer&&!l.blocks.length)?standardLane(l,count):{name:String(l.name||' '),wave:'x'+'.'.repeat(count-1)};
       signal.name=widest(pairs[i]||[signal.name]);
       return signal;
     });
@@ -638,7 +654,7 @@
           original.replaceWith(...labels);
         }
       }
-      const annotationOnly=lane.blocks.length&&lane.blocks.every(outer);
+      const annotationOnly=lane.waveSpacer&&!lane.blocks.length||lane.blocks.length&&lane.blocks.every(outer);
       if(annotationOnly||!flags[i])drawing.replaceChildren();
       if(!flags[i]&&!annotationOnly)customLane(svg,drawing,lane,count,visio,state.origin);
       else if(!annotationOnly&&lane.blocks.some(b=>b.kind==='bus')){

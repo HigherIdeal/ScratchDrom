@@ -171,6 +171,16 @@ globalThis.ScratchNotes = (() => {
         }
       }
     }
+    // WaveDrom's label artwork uses 11 px, black type and an opaque backing.
+    // Keep a separate native text representation for editable Visio shapes.
+    const stockLabel=(group,x,y,caption,attrs)=>{
+      const table=globalThis.ScratchWaveLabelWidths, rows=lines(caption);
+      const width=s=>[...s].reduce((n,c)=>n+(table?.chars[c.charCodeAt(0)]??table?.other??60)*.11,2);
+      const w=Math.max(...rows.map(width));
+      node(group,'rect',{x:x-(w>>1),y:y-5-(rows.length-1)*6,width:w,height:11+(rows.length-1)*12,fill:'#fff','pointer-events':'none'});
+      const text=label(group,x,y+3,caption,'#000',{...attrs,style:'font-size:11px;fill:#000'});
+      multiline(text,caption,x,y+3,12);
+    };
     const named=new Set();
     const add=(ar,draft) => {
       if(!ar?.a||!ar?.b)return;
@@ -181,6 +191,8 @@ globalThis.ScratchNotes = (() => {
       const ink=selected||draft?'#1768ce':(/^#[0-9a-f]{6}$/i.test(ar.ink||'')?ar.ink:ar.heads==='none'?'#0000ff':'#0041c4');
       const border=selected||draft?ink:color(ar.border,ink);
       const group=item(ar.id,'arrow');
+      const stock=Boolean(ar.waveNodes&&opts.preview&&!opts.visio);
+      const textInk=ar.waveNodes||!ar.ink||ar.ink.toLowerCase()==='#0041c4'?'#000':ink;
       const r=route(a,b,ar.style,ar.bend,g.rowHeight);
       const dash=draft||ar.lineStyle==='dashed'||(!ar.lineStyle&&ar.style==='dashed')?'5 4':ar.lineStyle==='dotted'?'1 4':null;
       path(group,r.d,border,dash,!opts.preview&&!draft).setAttribute('stroke-width','1');
@@ -189,7 +201,9 @@ globalThis.ScratchNotes = (() => {
       for(const [[x,y],name] of [[a,ar.startLabel],[b,ar.endLabel]]){
         if(!name)continue;
         const key=JSON.stringify([x,y,name]);if(named.has(key))continue;named.add(key);
-        label(group,x,y+4,name,ink,{'data-arrow-node':'','pointer-events':'none',stroke:'#fff','stroke-width':3,'paint-order':'stroke'});
+        const attrs={'data-arrow-node':'','pointer-events':'none'};
+        if(stock)stockLabel(group,x,y,name,attrs);
+        else label(group,x,y+3,name,textInk,{...attrs,style:'font-size:11px',stroke:'#fff','stroke-width':3,'paint-order':'stroke'});
       }
       const measure=ar.style==='measure',caption=ar.label||(measure?Number(Math.abs(ar.b.time-ar.a.time).toFixed(6))+' T':'');
       if(measure){
@@ -197,8 +211,11 @@ globalThis.ScratchNotes = (() => {
         for(const [x,y] of [a,b])node(group,'path',{d:`M${x-tx} ${y-ty}L${x+tx} ${y+ty}`,stroke:border,'stroke-width':1.25,'data-measure-tick':'','pointer-events':'none'});
       }
       if(caption||(!opts.preview&&!draft)||opts.visio){
-        const [x,cy]=r.label,y=cy-(measure?9:6),step=opts.preview?13:15;
-        const text=label(group,x,y,String(caption||'Aa'),ink,{
+        const [x,cy]=r.label;
+        if(stock&&caption){stockLabel(group,x,cy,caption,{'data-arrow-caption':''});return;}
+        const y=cy-(measure?9:6),step=opts.preview?12:15;
+        const text=label(group,x,y,String(caption||'Aa'),textInk,{
+        ...(opts.preview?{style:'font-size:11px'}:null),'data-arrow-caption':'',
         'data-inline':opts.preview?undefined:'label','data-empty':caption?undefined:'arrow','data-visio-empty':!caption&&opts.visio?'':undefined,
         stroke:'#fff','stroke-width':3,'stroke-linejoin':'round','paint-order':'stroke'
         });

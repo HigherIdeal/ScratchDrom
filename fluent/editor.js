@@ -1319,6 +1319,7 @@ function importWaveJSON(raw,title,warnings){
    if(typeof period!=='number'||!Number.isFinite(period)||period<1/16||period>MAX_T||
       (s.phase!=null&&typeof s.phase!=='number')||!Number.isFinite(shift)||Math.abs(shift)>MAX_T)fail('신호 주기 또는 위상이 올바르지 않습니다.');
    const l=lane((s.name||' ').slice(0,48));p.lanes.push(l);
+   if(Object.keys(s).length===0)l.waveSpacer=true;
    if(parent)l.group={id:parent.id,name:parent.name};
    if(s.over!=null||s.under!=null)skip('over/under 주석');
    const wave=s.wave||'',data=typeof s.data==='string'?s.data.trim().split(/\s+/):s.data||[];
@@ -1343,24 +1344,24 @@ function importWaveJSON(raw,title,warnings){
      emit(l,'special','|',start,start+period);
      if(j===i+1){i=j;continue}
     }
-    const begin=start+(token==='|'?period:0);
+    const begin=start+(token==='|'?period:0),continuity={waveContinue:token==='|'};
     if(/[pPnN]/.test(current)){
      const negative=/[nN]/.test(current),edge=/[PN]/.test(current),freq=1/period;
-     if(freqs.includes(freq)&&begin>=0)emit(l,'clock','',begin,stop,{freq,duty:50,negative,edge});
+     if(freqs.includes(freq)&&begin>=0)emit(l,'clock','',begin,stop,{freq,duty:50,negative,edge,...continuity});
      else{
       if(edge)skip('일부 클럭의 에지 표식');
       // Non-native periods/clipped clocks still have the correct high/low spans.
       for(let t=begin+Math.max(0,Math.floor(-begin/period))*period;t<stop-1e-8;t+=period){
        const middle=Math.min(stop,t+period/2),end=Math.min(stop,t+period);
-       emit(l,'signal',negative?'0':'1',t,middle);
-       emit(l,'signal',negative?'1':'0',middle,end);
+       emit(l,'signal',negative?'0':'1',t,middle,continuity);
+       emit(l,'signal',negative?'1':'0',middle,end,continuity);
       }
      }
-    }else if(/[=2-9]/.test(current))emit(l,'bus',label,begin,stop,{color:current==='='?2:Number(current)});
-    else if(/[xXzZuUdD]/.test(current))emit(l,'special',current.toLowerCase(),begin,stop);
+    }else if(/[=2-9]/.test(current))emit(l,'bus',label,begin,stop,{color:current==='='?2:Number(current),...continuity});
+    else if(/[xXzZuUdD]/.test(current))emit(l,'special',current.toLowerCase(),begin,stop,continuity);
     else{
      if(/[LH]/.test(current))skip('일부 신호의 에지 표식');
-     emit(l,'signal',/[1hH]/.test(current)?'1':'0',begin,stop);
+     emit(l,'signal',/[1hH]/.test(current)?'1':'0',begin,stop,continuity);
     }
     i=j;
    }

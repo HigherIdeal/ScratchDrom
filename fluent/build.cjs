@@ -3,7 +3,8 @@ const from=name=>fs.readFileSync(path.resolve(__dirname,name),'utf8');
 const version=require('./windows/app/package.json').version;
 const upstream=path.dirname(require.resolve('wavedrom/package.json'))+'/';
 const json5=require.resolve('json5/dist/index.min.js');
-const code=[json5,upstream+'skins/default.js',upstream+'wavedrom.min.js','annotations.js','timing.js','visio.js','editor.js'].map(p=>{
+const labelWidths=from(upstream+'lib/char-width.json');
+const code='<script>globalThis.ScratchWaveLabelWidths='+labelWidths+';</script>\n'+[json5,upstream+'skins/default.js',upstream+'wavedrom.min.js','annotations.js','timing.js','visio.js','editor.js'].map(p=>{
  const s=from(p);if(/<\/script/i.test(s))throw Error('Unsafe inline script: '+p);
  return '<script>\n'+s+'\n</script>';
 }).join('\n');

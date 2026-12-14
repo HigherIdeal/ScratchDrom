@@ -39,7 +39,7 @@ const portable=process.argv[4]==='--portable';
   await fs.writeFile(path.join(cwd,'WaveDrom.json'),JSON.stringify(wave));
   await call(['export','--project','WaveDrom.json','--out','wave.svg']);
   const svg=await fs.readFile(path.join(cwd,'wave.svg'),'utf8');
-  assert.match(svg,/M46 15 C74 15 58 45 86 45/);assert.match(svg,/#0041c4/);assert.match(svg,/data-arrow-node/);
+  assert.match(svg,/M46 15 C74 15 58 45 86 45/);assert.match(svg,/#0041c4/);assert.match(svg,/data-arrow-node/);assert.match(svg,/font-size:11px;fill:#000/);
   await call(['export','--project','WaveDrom.json','--out','wave.vsdx']);
   assert.equal((await fs.readFile(path.join(cwd,'wave.vsdx'))).subarray(0,2).toString(),'PK');
   console.log('PASS: packaged FSDB → editable project → SVG, Unicode paths and no overwrite');
