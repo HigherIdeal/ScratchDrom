@@ -3,6 +3,7 @@ name: Verify ScratchDrom 3.5.0 draft binaries
 on:
   push:
     branches: ['release/3.5.0']
+    # Verify the rebuilt live-preview release assets.
     paths: ['.github/workflows/verify-350-draft.yml']
   workflow_dispatch:
 

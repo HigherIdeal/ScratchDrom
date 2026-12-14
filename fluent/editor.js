@@ -24,6 +24,7 @@ let serial=0; const id=()=>Date.now().toString(36)+'-'+(++serial).toString(36);
 // Canvas capacity follows scrolling; the project only stores rows actually used.
 const MAX_T=100000, MAX_ROWS=2000, MAX_PHASE=32, MAX_PROJECT_BYTES=8_000_000;
 let cols=32, hover=null, previewProject=null;
+let popoutView=null;
 let st, history=[], future=[], tool=null, options=null, repeat=false, selected=null, range=null, gesture=null, arrowStart=null, clipboard=null, previewSVG=null;
 const snap=()=>+$('#snap').value, zoom=()=>+$('#zoom').value;
 const arrowTip='가까운 연결점이 표시됩니다. 시작과 끝을 차례로 클릭하세요. Esc로 취소합니다.';
@@ -460,6 +461,7 @@ function render(){
  if(!previewSVG){$('#export-menu').hidden=true;$('#exports').setAttribute('aria-expanded','false')}
  $('#exports').disabled=!previewSVG;
  $('#popout').title=previewSVG?'현재 타이밍도를 새 창에서 보기':'미리 볼 타이밍도가 먼저 필요합니다.';
+ syncPopout();
 }
 window.addEventListener('resize',()=>{inlineInput?.blur();closeAddMenu();renderGrid()});
 scroller.onscroll=()=>{
@@ -1608,8 +1610,22 @@ function previewMenu(e,source,project){
  d.addEventListener('pointerdown',outside,true);d.addEventListener('keydown',key,true);
  host.querySelector('[aria-checked=true]')?.focus({preventScroll:true});
 }
+function syncPopout(){
+ if(!popoutView)return;
+ const {win,update}=popoutView;
+ try{
+  if(win.closed){popoutView=null;return;}
+  update(previewSVG,previewProject);
+ }catch{popoutView=null;}
+}
 function mountPreview(surface,sheet,source,project){
- sheet.replaceChildren(sheet.ownerDocument.importNode(source,true));
+ function update(svg,next){
+  sheet.ownerDocument.querySelector('.preview-copy-menu')?.dismiss?.();
+  project=next;
+  if(svg)sheet.replaceChildren(sheet.ownerDocument.importNode(svg,true));
+  else sheet.textContent='미리 볼 타이밍도가 없습니다.';
+ }
+ update(source,project);
  let x=20,y=20,z=1,drag=null;
  function transform(){sheet.style.transform='translate('+x+'px,'+y+'px) scale('+z+')'}transform();
  surface.onpointerdown=e=>{if(e.button===0)drag={x:e.clientX-x,y:e.clientY-y}};
@@ -1621,16 +1637,18 @@ function mountPreview(surface,sheet,source,project){
   x=cx-(cx-x)*z/old;y=cy-(cy-y)*z/old;transform();
  }};
  surface.oncontextmenu=e=>previewMenu(e,sheet.querySelector('svg'),project);
+ return update;
 }
 $('#popout').onclick=()=>{
  const source=previewSVG,project=previewProject;if(!source)return;
  try{
+  if(popoutView&&!popoutView.win.closed){syncPopout();if(popoutView){popoutView.win.focus();return;}}
   const w=window.open('','ScratchDrom_Preview','popup,width=1200,height=780');
   if(w){
    const d=w.document;d.open();d.write('<!doctype html><html lang="ko"><meta charset="utf-8"><title>ScratchDrom 미리보기</title><style>html{height:100%}body{margin:0;background:var(--app,#f7f8fa);color:var(--ink,#252a33);overflow:hidden;font:13px system-ui}.surface{position:fixed;inset:0;overflow:hidden;cursor:grab;touch-action:none}#sheet{position:absolute;top:0;left:0;transform-origin:0 0;background:white;border:1px solid #d0c9be;border-radius:4px;box-shadow:0 3px 12px #30281715;padding:12px}aside{position:fixed;right:10px;bottom:10px;color:var(--muted,#555e6a);background:var(--control,#fff);border:1px solid var(--edge,#aab3bf);padding:6px 8px;border-radius:6px;box-shadow:var(--shadow);pointer-events:none}</style><div class="surface"><div id="sheet"></div></div><aside id="popout-copy-status" role="status">Ctrl+휠로 확대·축소 · 드래그로 이동 · 우클릭으로 복사 형식 선택</aside>');d.close();
    const chromeTheme=getComputedStyle(root);
    for(const key of ['--app','--control','--ink','--muted','--edge','--accent-bg','--shadow'])d.documentElement.style.setProperty(key,chromeTheme.getPropertyValue(key));
-   mountPreview(d.querySelector('.surface'),d.querySelector('#sheet'),source,project);
+   popoutView={win:w,update:mountPreview(d.querySelector('.surface'),d.querySelector('#sheet'),source,project)};
    try{w.focus()}catch{}
    return;
   }
