@@ -33,7 +33,7 @@ const open=p=>new JSDOM(source.replace('</title>','</title><script id="starter-p
  assert.equal(saved.project.arrows[0].ink,'#107c41');
  const reopen=open(saved);assert.equal(reopen.document.querySelector('.block[data-item=bus]').style.borderColor,'rgb(176, 42, 55)');reopen.close();
  right('#notes [data-item=ar] path');q('#format-popover [data-reset-color]').click();
- assert.equal(q('#WaveDrom_Display_0 [data-item=ar] path').getAttribute('stroke'),'#344b66');
+ assert.equal(q('#WaveDrom_Display_0 [data-item=ar] path').getAttribute('stroke'),'#0041c4');
  right('.block[data-item=bus]');w.dispatchEvent(new w.KeyboardEvent('keydown',{key:'Escape'}));assert.equal(menu.hidden,true);
  w.close();console.log('Context format: block, arrow, text, SVG, undo, JSON reopen, reset pass');
 })().catch(e=>{console.error(e);process.exitCode=1});

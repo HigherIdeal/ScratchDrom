@@ -31,13 +31,23 @@ globalThis.ScratchNotes = (() => {
   const defaultBend=-.45;
   function route(a, b, style, bend, rowHeight=30) {
     const [x, y] = a, [xx, yy] = b;
-    if (style === 'curve') {
+    // Match the three WaveDrom cubic paths. The 0.7/0.3 variant
+    // changes curvature at the center and has flat endpoint tangents.
+    if (['curve','curveEnd','curveStart'].includes(style)) {
+      const dx=xx-x;
+      const c1=[x+dx*(style==='curveStart'?0:.7),y];
+      const c2=[x+dx*(style==='curveEnd'?1:.3),yy];
+      return {d:'M'+move(a)+' C'+move(c1)+' '+move(c2)+' '+move(b),
+        nearA:move(c1)===move(a)?c2:c1,nearB:move(c2)===move(b)?c1:c2,
+        label:[x+dx*(style==='curveEnd'?.75:style==='curveStart'?.25:.5),(y+yy)/2]};
+    }
+    if (style === 'freeCurve') {
       const {center,normal}=curveFrame(a,b),amount=(bend??defaultBend)*rowHeight;
       const handle=center.map((p,i)=>p+normal[i]*amount),control=center.map((p,i)=>p+normal[i]*amount*2);
       return {d:'M'+move(a)+' Q'+move(control)+' '+move(b),nearA:control,nearB:control,label:handle};
     }
     const mid = (x + xx) / 2;
-    let stops = style === 'elbow' ? [[xx,y]] : style === 'step' ? [[mid,y],[mid,yy]] : [];
+    let stops = style === 'elbowStart' ? [[x,yy]] : style === 'elbow' ? [[xx,y]] : style === 'step' ? [[mid,y],[mid,yy]] : [];
     if (y === yy && (style === 'step' || style === 'elbow')) {
       const d = xx-x, hi=y-16;
       stops = [[x+d/4,y],[x+d/4,hi],[x+d*(style==='step'?.75:1),hi],[x+d*(style==='step'?.75:1),yy]];
@@ -161,19 +171,26 @@ globalThis.ScratchNotes = (() => {
         }
       }
     }
+    const named=new Set();
     const add=(ar,draft) => {
       if(!ar?.a||!ar?.b)return;
-      const a=xy(ar.a,g),b=xy(ar.b,g);
+      const coords=p=>xy(ar.waveNodes?{...p,time:p.time+.15}:p,g);
+      const a=coords(ar.a),b=coords(ar.b);
       if(!finite(...a,...b)||move(a)===move(b))return;
       const selected=ar.id!=null&&ar.id===opts.selected;
-      const ink=selected||draft?'#1768ce':(/^#[0-9a-f]{6}$/i.test(ar.ink||'')?ar.ink:'#344b66');
+      const ink=selected||draft?'#1768ce':(/^#[0-9a-f]{6}$/i.test(ar.ink||'')?ar.ink:ar.heads==='none'?'#0000ff':'#0041c4');
       const border=selected||draft?ink:color(ar.border,ink);
       const group=item(ar.id,'arrow');
       const r=route(a,b,ar.style,ar.bend,g.rowHeight);
       const dash=draft||ar.lineStyle==='dashed'||(!ar.lineStyle&&ar.style==='dashed')?'5 4':ar.lineStyle==='dotted'?'1 4':null;
-      path(group,r.d,border,dash,!opts.preview&&!draft);
+      path(group,r.d,border,dash,!opts.preview&&!draft).setAttribute('stroke-width','1');
       if(ar.heads==='both'||ar.heads==='start')arrowHead(group,a,r.nearA,border);
       if(ar.heads==='both'||ar.heads==='end'||ar.heads==null)arrowHead(group,b,r.nearB,border);
+      for(const [[x,y],name] of [[a,ar.startLabel],[b,ar.endLabel]]){
+        if(!name)continue;
+        const key=JSON.stringify([x,y,name]);if(named.has(key))continue;named.add(key);
+        label(group,x,y+4,name,ink,{'data-arrow-node':'','pointer-events':'none',stroke:'#fff','stroke-width':3,'paint-order':'stroke'});
+      }
       const measure=ar.style==='measure',caption=ar.label||(measure?Number(Math.abs(ar.b.time-ar.a.time).toFixed(6))+' T':'');
       if(measure){
         const dx=b[0]-a[0],dy=b[1]-a[1],len=Math.hypot(dx,dy),tx=-dy/len*5,ty=dx/len*5;
@@ -195,7 +212,7 @@ globalThis.ScratchNotes = (() => {
     if(opts.draft&&opts.layer!=='back')add(opts.draft,true);
     return layer;
   }
-  function curveHandle(ar,g){return route(xy(ar.a,g),xy(ar.b,g),'curve',ar.bend,g.rowHeight).label;}
+  function curveHandle(ar,g){return route(xy(ar.a,g),xy(ar.b,g),ar.style,ar.bend,g.rowHeight).label;}
   function bendAt(ar,g,x,y){
     const {center,normal}=curveFrame(xy(ar.a,g),xy(ar.b,g));
     return ((x-center[0])*normal[0]+(y-center[1])*normal[1])/g.rowHeight;

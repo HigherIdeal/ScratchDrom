@@ -150,7 +150,8 @@
   }
   function stockArrows(signal,lanes,arrows,scale){
     if(!arrows.length)return [];
-    const chars='abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ';
+    const chars='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';
+    const assigned=new Set();
     const nodes=signal.map(s=>Array(s.wave.length).fill('.'));
     const point=p=>{
       let row=lanes.findIndex(l=>String(l.id)===String(p?.lane));
@@ -165,12 +166,21 @@
       if(!a||!b||a.join()===b.join())continue;
       const fresh=[a,b].filter(([r,i])=>nodes[r][i]==='.').length;
       if(used+fresh>chars.length)continue; // Out-of-range nodes remain in the lossless extension.
-      const id=([r,i])=>nodes[r][i]==='.'?(nodes[r][i]=chars[used++]):nodes[r][i];
+      const id=([r,i],label)=>{
+        if(nodes[r][i]!=='.')return nodes[r][i];
+        const name=/^[a-zA-Z]$/.test(label||'')&&!assigned.has(label)?label:[...chars].find(ch=>!assigned.has(ch));
+        if(!name)return null;
+        assigned.add(name);used++;nodes[r][i]=name;return name;
+      };
       const reverse=arrow.heads==='start';
-      const shape=({curve:'~',elbow:'-|',step:'-|-'}[arrow.style]||'-');
+      const shape=({curve:'~',curveEnd:'-~',curveStart:'~-',freeCurve:'~',elbow:'-|',elbowStart:'|-',step:'-|-',measure:'+'}[arrow.style]||'-');
       const stem=(arrow.heads==='both'?'<':'')+shape+(arrow.heads==='none'?'':'>');
       const caption=arrow.label||(arrow.style==='measure'?Number(Math.abs(arrow.b.time-arrow.a.time).toFixed(6))+' T':'');
-      edge.push(id(reverse?b:a)+stem+id(reverse?a:b)+(caption?' '+String(caption).replace(/\s+/g,' '):''));
+      const preferred=(title,node)=>title|| (/^[A-Z]$/.test(node||'')?node:'');
+      const start=id(a,preferred(arrow.startLabel,arrow.a.waveNode)),stop=id(b,preferred(arrow.endLabel,arrow.b.waveNode));
+      if(!start||!stop)continue;
+      edge.push((reverse?stop:start)+(arrow.style==='measure'?'+' : stem)+(reverse?start:stop)+(caption?' '+String(caption).replace(/\s+/g,' '):''));
+
     }
     signal.forEach((s,i)=>{if(nodes[i].some(n=>n!=='.'))s.node=nodes[i].join('');});
     return edge;

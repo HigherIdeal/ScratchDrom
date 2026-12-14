@@ -13,7 +13,7 @@ const limit=(v,a,b)=>Math.max(a,Math.min(b,v)), valid=(x,a,b,f)=>Number.isFinite
 const kinds={clock:['클럭','M2 17H5V6H11V17H17V6H22'],signal:['신호','M2 17H7V7H15V17H22'],bus:['데이터 버스','M1 12L5 6H18L23 12L18 18H5Z M8 12H16'],special:['특수 신호','M3 6L14 17M14 6L3 17M17 15H22'],pwl:["PWL 신호",'M2 17H6L11 6H16L22 15'],text:['텍스트 상자','M2 4H22V20H2Z M7 8H17M12 8V17M10 17H14'],arrow:['화살표','M3 18H10Q16 18 16 11V5M12 9L16 5L20 9']};
 const busColors=[[2,'흰색','#ffffff'],[3,'노랑','#ffffb4'],[4,'주황','#ffe0b9'],[5,'파랑','#b9e0ff'],[6,'청록','#ccfdfe'],[7,'초록','#cdfdc5'],[8,'자홍','#f0c1fb'],[9,'빨강','#f5c2c0']];
 const hexColor=v=>typeof v==='string'&&/^#[0-9a-f]{6}$/i.test(v);
-const inkColors=['#263141','#344b66','#005fb8','#107c41','#8a5600','#b02a37','#743db8','#ffffff'];
+const inkColors=['#263141','#344b66','#0041c4','#107c41','#8a5600','#b02a37','#743db8','#ffffff'];
 const busPaint=b=>b.fill||busColor(b.color);
 const busColor=v=>busColors.find(c=>c[0]===v)?.[2]||'#b9e0ff';
 const freqs=[8,4,2,1,.5,.25,.125], rateLabels=['8×','4×','2×','1×','½×','¼×','⅛×'];
@@ -28,13 +28,13 @@ let popoutView=null;
 let st, history=[], future=[], tool=null, options=null, repeat=false, selected=null, range=null, gesture=null, arrowStart=null, clipboard=null, previewSVG=null;
 const snap=()=>+$('#snap').value, zoom=()=>+$('#zoom').value;
 const arrowTip='가까운 연결점이 표시됩니다. 시작과 끝을 차례로 클릭하세요. Esc로 취소합니다.';
-const arrowFields=['style','heads','label','ink','lineStyle','order','magnet','bend'];
+const arrowFields=['style','heads','label','ink','lineStyle','order','magnet','bend','startLabel','endLabel'];
 const arrowOptions=o=>Object.fromEntries(arrowFields.map(k=>[k,o[k]]));
 const anchorKeys=['left','right','center','top','bottom'];
 let arrowHover=null;
 function status(s){$('#status').textContent=s}
 const toolDefaults={};
-function defaults(kind){return {kind,border:null,len:kind==='clock'?4:1,phase:0,freq:1,duty:50,negative:false,edge:true,...(kind==='clock'?{clockShape:'square',slew:ScratchTiming.DEFAULT_SLEW,differential:false,dash:'none',diffMode:'clock'}:kind==='signal'?{slew:0}:null),value:({bus:'A6',signal:'1',special:'x',text:"text"})[kind]||'',color:5,...(kind==='bus'?{fill:null,eye:false,subEye:null}:kind==='text'?{ink:'#263141',fill:null}:kind==='pwl'?{ink:'#634caa'}:null),from:0,to:1,style:'straight',heads:'end',label:'',...(kind==='arrow'?{ink:'#344b66',lineStyle:'solid',order:'front',magnet:'snap',bend:-.45}:null),...(kind==='special'?{zStyle:'slope'}:null)}}
+function defaults(kind){return {kind,border:null,len:kind==='clock'?4:1,phase:0,freq:1,duty:50,negative:false,edge:true,...(kind==='clock'?{clockShape:'square',slew:ScratchTiming.DEFAULT_SLEW,differential:false,dash:'none',diffMode:'clock'}:kind==='signal'?{slew:0}:null),value:({bus:'A6',signal:'1',special:'x',text:"text"})[kind]||'',color:5,...(kind==='bus'?{fill:null,eye:false,subEye:null}:kind==='text'?{ink:'#263141',fill:null}:kind==='pwl'?{ink:'#634caa'}:null),from:0,to:1,style:kind==='arrow'?'curve':'straight',heads:'end',label:'',...(kind==='arrow'?{ink:'#0041c4',lineStyle:'solid',order:'front',magnet:'snap',bend:-.45}:null),...(kind==='special'?{zStyle:'slope'}:null)}}
 function rememberTool(kind,item){
  const keys=kind==='arrow'?arrowFields:Object.keys(defaults(kind));
  toolDefaults[kind]=Object.fromEntries(keys.map(k=>[k,item[k]]));
@@ -77,7 +77,7 @@ const opts=(k,v,items)=>'<select data-opt="'+k+'">'+items.map(([x,n])=>'<option 
 const brush=()=>sim('M14 12L20 6Q22 4 20 2Q18 1 16 3L10 10M14 12Q14 16 10 19Q7 21 3 20Q6 18 6 15Q6 11 10 10Z');
 function palette(name,key,o){
  const bus=o.kind==='bus'&&key==='fill',ink=key!=='fill';
- const base=bus?busColor(o.color):ink?(o.kind==='arrow'?'#344b66':o.kind==='pwl'?'#634caa':'#263141'):'#fffbeb';
+ const base=bus?busColor(o.color):ink?(o.kind==='arrow'?'#0041c4':o.kind==='pwl'?'#634caa':'#263141'):'#fffbeb';
  const native=bus?busColors.map(([value,label,hex])=>({key:'color',value,label,hex,checked:!o.fill&&o.color===value})):
   (ink?inkColors:busColors.map(x=>x[2])).map((hex,i)=>({key,value:hex,label:(ink?['먹색','남색','파랑','초록','갈색','빨강','보라','흰색'][i]:busColors[i][1]),hex,checked:o[key]===hex}));
  const empty=!bus&&!ink?'<button type="button" class="clear-swatch" data-clear-fill>배경 없음</button>':'';
@@ -105,7 +105,7 @@ board.oncontextmenu=e=>{
  e.preventDefault();inlineInput?.blur();close();selected=range=null;board.querySelectorAll('.block[aria-pressed=true]').forEach(b=>b.setAttribute('aria-pressed','false'));drawOverlay();
  const key=item.a?'ink':'border';
  const title=item.a?'화살표 선 색상':item.kind==='pwl'?'PWL 선 색상':'테두리 색상';
- const base=item.a?'#344b66':item.kind==='pwl'?(item.ink||'#634caa'):({clock:'#8d7759',bus:'#567691',signal:'#6a5575',special:'#696f7e',text:'#263141',pwl:'#634caa'})[item.kind];
+ const base=item.a?'#0041c4':item.kind==='pwl'?(item.ink||'#634caa'):({clock:'#8d7759',bus:'#567691',signal:'#6a5575',special:'#696f7e',text:'#263141',pwl:'#634caa'})[item.kind];
  format.dataset.item=item.id;format.dataset.key=key;
  format.innerHTML='<strong>서식</strong><div class="controls">'+palette(title,key,{...item,kind:item.a?'arrow':item.kind,[key]:item[key]||base})+'</div><button type="button" data-reset-color>기본 색상</button>';
  format.querySelector('details').open=true;
@@ -168,13 +168,15 @@ function paintOptions(){
  if(k==='special')body=fld('종류',opts('value',o.value,[['x',"Unknown (X)"],['z',"High-Impedence (Z)"],['u',"Undefined (U)"],['d',"Don't Care (D)"],['|','생략 구간']]))+(o.value==='z'?fld('High‑Z 전환',opts('zStyle',o.zStyle||'slope',[['slope','데이터 버스 X자 각도'],['step','즉시 중앙선']])):'');
  if(k==='text')body=fld('텍스트',optText('value',o.value))+palette('글자 색상','ink',o)+palette('배경 색상','fill',o);
  if(k==='pwl')body=fld('시작 레벨 (0–1)',inp('from',o.from,'number','min="0" max="1" step=".05"'))+fld('끝 레벨 (0–1)',inp('to',o.to,'number','min="0" max="1" step=".05"'));
- if(k==='arrow')body=fld('모양',opts('style',o.style==='dashed'?'straight':o.style,[['straight','직선'],['curve','곡선'],['elbow','꺾은선'],['step','계단형'],['measure','측정선']]))
+ if(k==='arrow')body=fld('모양',opts('style',o.style==='dashed'?'straight':o.style,[['straight','직선'],['curve','S자 곡선'],['curveEnd','끝 쪽 곡선'],['curveStart','시작 쪽 곡선'],['freeCurve','자유 곡선'],['elbow','가로 먼저 꺾기'],['elbowStart','세로 먼저 꺾기'],['step','계단형'],['measure','측정선']]))
   +fld('선 종류',opts('lineStyle',o.lineStyle,[['solid','실선'],['dashed','파선'],['dotted','점선']]))
   +palette('선·라벨 색상','ink',o)
   +fld('배치 순서',opts('order',o.order,[['front','가장 앞에'],['back','가장 뒤에']]))
   +fld('연결 방식',opts('magnet',o.magnet,[['snap','자석 스냅'],['free','자유 배치']]))
   +fld('화살촉',opts('heads',o.heads,[['end','끝'],['start','시작'],['both','양쪽'],['none','없음']]))
-  +fld('라벨',optText('label',o.label,'측정선은 비워 두면 시간 간격 표시'));
+  +fld('라벨',optText('label',o.label,'측정선은 비워 두면 시간 간격 표시'))
+  +fld('시작점 이름',inp('startLabel',o.startLabel||'','text','maxlength="24"'))
+  +fld('끝점 이름',inp('endLabel',o.endLabel||'','text','maxlength="24"'));
  if(k==='arrow'&&edit){
   const rows=st.lanes.map(l=>[l.id,ScratchTiming.differentialNames(l)?.join(' / ')||l.name]);
   for(const [key,label] of [['a','시작'],['b','끝']])body+=fld(label+' 신호',opts(key+'Lane',o[key].lane,rows))+fld(label+' 시점 (T)',inp(key+'Time',o[key].time,'number','min="0" max="'+st.cycles+'" step=".0625"'));
@@ -258,7 +260,7 @@ function reveal(b){
 }
 function sanitize(o){
  const k=o.kind;
- if(k==='arrow'){ const o2={...o,label:String(o.label||'').slice(0,120)};delete o2.kind;return o2;}
+ if(k==='arrow'){ const o2={...o,label:String(o.label||'').slice(0,120),startLabel:String(o.startLabel||'').slice(0,24),endLabel:String(o.endLabel||'').slice(0,24)};delete o2.kind;return o2;}
  const v={...o,start:valid(o.start,0,MAX_T-1/16,0),len:valid(o.len,1/16,MAX_T,1),phase:valid(o.phase,0,MAX_PHASE,0),duty:valid(o.duty,1,99,50),from:valid(o.from,0,1,0),to:valid(o.to,0,1,1)};
  if(k==='special'&&v.value==='z')v.zStyle=o.zStyle==='step'?'step':'slope';
  if(k==='clock'){
@@ -392,7 +394,7 @@ function makeLayout(){
  }
  for(const a of st.arrows){
   const ya=yById.get(a.a.lane)+(a.a.offset||0)*R,yb=yById.get(a.b.lane)+(a.b.offset||0)*R;
-  const center=a.style==='curve'?ScratchNotes.curveHandle(a,geo)[1]:(ya+yb)/2-(ya===yb&&['step','elbow'].includes(a.style)?16:0);
+  const center=['curve','curveEnd','curveStart','freeCurve'].includes(a.style)?ScratchNotes.curveHandle(a,geo)[1]:(ya+yb)/2-(ya===yb&&['step','elbow'].includes(a.style)?16:0);
   const label=(a.label||a.style==='measure')?center-20-(a.label?.split(/\r\n?|\n/).length-1||0)*7.5:center;
   min=Math.min(min,ya-1,yb-1,label);
  }
@@ -536,7 +538,7 @@ function paintSelection(){
    grip.append(r,mark);n.append(grip);
   }
  }
- if(item?.a&&item.style==='curve'){
+ if(item?.a&&item.style==='freeCurve'){
   const [x,y]=ScratchNotes.curveHandle(gesture?.draft||item,noteGeo());
   const h=document.createElementNS(NS,'circle');
   for(const [k,v] of Object.entries({cx:x,cy:y,r:5,class:'bend-grip','data-bend-id':item.id,'aria-label':'곡률 조절'}))h.setAttribute(k,v);
@@ -1376,7 +1378,10 @@ function importWaveJSON(raw,title,warnings){
   const [,left,shape,right,label='']=parts,a=nodes.get(left),b=nodes.get(right);
   if(!a||!b){skip('범위 밖이거나 연결점이 없는 화살표');continue}
   if(++items>20000)fail('편집 가능한 블록 및 화살표 수를 초과합니다.');
-  p.arrows.push({id:id(),a,b,label:label.slice(0,120),style:shape==='+'?'measure':shape.includes('~')?'curve':shape.includes('-|-')?'step':shape.includes('|')?'elbow':'straight',
+  const stem=shape.replace(/^</,'').replace(/>$/,'');
+  const style=({'+':'measure','~':'curve','-~':'curveEnd','~-':'curveStart','-|-':'step','-|':'elbow','|-':'elbowStart'})[stem]||'straight';
+  const visible=k=>k===k.toLowerCase()?k:'';
+  p.arrows.push({id:id(),a:{...a,waveNode:left},b:{...b,waveNode:right},label:label.slice(0,120),style,waveNodes:true,startLabel:visible(left),endLabel:visible(right),
    heads:shape.startsWith('<')?shape.endsWith('>')?'both':'start':shape.endsWith('>')?'end':'none',
    ...(shape.includes('=')?{lineStyle:'dashed'}:null)});
   span=Math.max(span,a.time,b.time);
@@ -1454,10 +1459,12 @@ function readProject(raw,title,warnings){
   }
  }
  for(const a of p.arrows){
-  register(a.id);assert(['straight','curve','elbow','step','dashed','measure'].includes(a.style)&&['start','end','both','none'].includes(a.heads)&&typeof a.label==='string'&&a.label.length<=120
+  register(a.id);assert(['straight','curve','curveEnd','curveStart','freeCurve','elbow','elbowStart','step','dashed','measure'].includes(a.style)&&['start','end','both','none'].includes(a.heads)&&typeof a.label==='string'&&a.label.length<=120
    &&(a.ink==null||hexColor(a.ink))&&(a.order==null||['back','front'].includes(a.order))
    &&(a.lineStyle==null||['solid','dashed','dotted'].includes(a.lineStyle))&&(a.magnet==null||['snap','free'].includes(a.magnet))
-   &&(a.bend==null||n(a.bend,-3,3)),'화살표 모양 또는 라벨이 올바르지 않습니다.');
+   &&(a.bend==null||n(a.bend,-3,3))&&(a.waveNodes==null||typeof a.waveNodes==='boolean')
+   &&[a.startLabel,a.endLabel].every(v=>v==null||typeof v==='string'&&v.length<=24),'화살표 모양 또는 라벨이 올바르지 않습니다.');
+  if(a.style==='curve'&&a.bend!=null&&a.bend!==-.45)a.style='freeCurve';
   for(const v of [a.a,a.b])assert(v&&p.lanes.some(l=>l.id===v.lane)&&n(v.time,0,p.cycles)&&(v.offset==null||n(v.offset,-3,3))&&(v.block==null||(safeId(v.block)&&anchorKeys.includes(v.anchor))),'화살표 시작점 또는 끝점이 올바르지 않습니다.');
  }
  assert(p.annotations==null||Array.isArray(p.annotations)&&p.annotations.length<=MAX_ROWS,'주석 목록이 올바르지 않습니다.');

@@ -35,6 +35,13 @@ const portable=process.argv[4]==='--portable';
   assert.equal((await call(['export','--project','출력 구간.json','--out','도형.svg'])).format,'svg');
   assert.match(await fs.readFile(path.join(cwd,'도형.svg'),'utf8'),/system\.clock/);
   await call(args,1);
+  const wave={signal:[{name:'A',wave:'010.',node:'.a..'},{name:'B',wave:'0.1.',node:'..b.'}],edge:['a~>b payload']};
+  await fs.writeFile(path.join(cwd,'WaveDrom.json'),JSON.stringify(wave));
+  await call(['export','--project','WaveDrom.json','--out','wave.svg']);
+  const svg=await fs.readFile(path.join(cwd,'wave.svg'),'utf8');
+  assert.match(svg,/M46 15 C74 15 58 45 86 45/);assert.match(svg,/#0041c4/);assert.match(svg,/data-arrow-node/);
+  await call(['export','--project','WaveDrom.json','--out','wave.vsdx']);
+  assert.equal((await fs.readFile(path.join(cwd,'wave.vsdx'))).subarray(0,2).toString(),'PK');
   console.log('PASS: packaged FSDB → editable project → SVG, Unicode paths and no overwrite');
  }finally{await fs.rm(cwd,{recursive:true,force:true,maxRetries:3});}
 })().catch(e=>{console.error(e);process.exitCode=1;});
