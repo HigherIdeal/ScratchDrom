@@ -4,16 +4,18 @@
 
 타임라인에 블록을 끌어 놓아 WaveDrom 스타일 타이밍 다이어그램을 만드는 오프라인 편집기입니다.
 
+[상세 사용법](doc/readme.md) · [다운로드](https://github.com/HigherIdeal/ScratchDrom/releases/latest)
+
 ## 실행
 
 [최신 릴리스](https://github.com/HigherIdeal/ScratchDrom/releases/latest)에서 운영체제에 맞는 파일을 받으세요.
 
-- **Windows x64**: 단일 EXE는 설치 없이 실행합니다. CLI를 쓰려면 Windows ZIP을 통째로 풀고 `ScratchDrom.exe`와 같은 폴더의 DLL·`resources`를 그대로 두세요. EXE는 미서명입니다.
+- **Windows x64**: 포터블 EXE는 설치 없이 실행하고, 설치판 EXE는 설치 후 시작 메뉴에서 엽니다. 두 파일 모두 미서명입니다. 포터블 CLI는 `--result`로 응답을 파일에 저장할 수 있습니다.
 - **RHEL 8 x86-64**: ZIP을 풀고 터미널에서 아래 명령을 실행합니다. 별도 ScratchDrom 설치, Node.js, npm, 인터넷 연결은 필요 없습니다. 데스크톱 앱은 그래픽 세션이 필요합니다.
 
 ```sh
-unzip ScratchDrom-3.3.0-RHEL8-x64.zip
-cd ScratchDrom-3.3.0-RHEL8-x64
+unzip ScratchDrom-3.5.1-RHEL8-x64.zip
+cd ScratchDrom-3.5.1-RHEL8-x64
 ./scratchdrom
 ```
 
