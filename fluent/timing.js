@@ -61,7 +61,7 @@
       const start=begin(b),stop=end(b);
       if(clockDelay(b)){
         const base=num(b.start);delays.push([base,start]);
-        if(base>0&&base<count)points.push(base);
+        if(base>0&&base<count&&!at(blocks,base))points.push(base);
       }
       if(start>0&&start<count)points.push(start);
       if(stop>0&&stop<count)points.push(stop);
