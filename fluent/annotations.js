@@ -101,7 +101,34 @@ globalThis.ScratchNotes = (() => {
       x,y,fill:ink,'font-size':opts.preview?11:13,'font-family':opts.preview?(globalThis.ScratchTiming?.FONT||'serif'):'Segoe UI, Arial, sans-serif',
       'text-anchor':'middle','pointer-events':opts.preview?'none':'visiblePainted',...extra
     },value);
+    function drawBreak(time,scope,lane,makeGroup,border,editable=false){
+      const x=g.x(time);
+      if(!finite(time,x)||time<0||time>(opts.preview?(state.span??state.cycles):Infinity)||!g.rowEdges)return;
+      const rows=scope==='all'?state.lanes.map(l=>l.id):[lane];
+      const edges=rows.map(g.rowEdges).filter(e=>e?.every(Number.isFinite));
+      if(!edges.length)return;
+      const top=Math.min(...edges.map(e=>e[0]))-2,bottom=Math.max(...edges.map(e=>e[1]))+2;
+      // WaveDrom's original gap: one cubic boundary per side, 4px apart.
+      // Stretch the same glyph across the whole stack, including the spaces between rows.
+      const edge=dx=>`M${x-7+dx} ${bottom}C${x-2+dx} ${bottom} ${x-2+dx} ${top} ${x+3+dx} ${top}`;
+      const group=makeGroup();group.setAttribute('data-gap-scope',scope);
+      node(group,'path',{d:edge(0)+`H${x+7}C${x+2} ${top} ${x+2} ${bottom} ${x-3} ${bottom}Z`,
+        fill:opts.preview?'#fff':'var(--control, #fff)'});
+      node(group,'path',{d:edge(0)+edge(4),fill:'none',stroke:color(border,opts.preview?'#000000':'var(--ink, #263141)'),'stroke-width':1});
+      if(editable){
+        const y=g.y(lane);
+        node(group,'rect',{x:x-9,y:y-12,width:18,height:24,fill:'transparent','pointer-events':'all'});
+      }
+    }
     if(opts.layer!=='back')for(const lane of state.lanes || []) for(const b of lane.blocks || []) {
+      if(globalThis.ScratchTiming?.isGapOverlay(b)){
+        drawBreak(b.start+(b.phase||0)+b.len/2,b.gapScope,lane.id,()=>{
+          const group=item(b.id,'gap');
+          if(opts.visio){group.setAttribute('data-visio-group','Time break');group.setAttribute('data-free-note',b.id);}
+          return group;
+        },b.border,!opts.preview);
+        continue;
+      }
       if(b.kind!=='pwl' && b.kind!=='text') continue;
       const start=Number(b.start)+Number(b.phase||0), end=start+Number(b.len), a=g.x(start), z=g.x(end), y=yAt(lane.id,b.offset,g);
       if(!finite(a,z,y)||z<=a)continue;
@@ -132,26 +159,7 @@ globalThis.ScratchNotes = (() => {
     const annotation=a=>node(layer,'g',{'data-free-note':a.id,'data-kind':a.kind,'data-visio-group':opts.visio?({band:'Don’t Care band',marker:'X marker',text:'Free annotation',gap:'Time break'})[a.kind]:undefined});
     for(const a of state.annotations||[]){
       if(a.kind==='gap'){
-        if(opts.layer==='back'||!a.at||!g.rowEdges)continue;
-        const t=a.at.time, x=g.x(t);
-        if(!finite(t,x)||t<0||t>(state.span??state.cycles))continue;
-        const edges=(a.scope==='all'?state.lanes.map(l=>l.id):[a.at.lane]).map(g.rowEdges).filter(e=>e?.every(Number.isFinite));
-        if(!edges.length)continue;
-        const top=Math.min(...edges.map(e=>e[0]))-2,bottom=Math.max(...edges.map(e=>e[1]))+2;
-        const h=bottom-top,count=Math.max(1,Math.ceil(h/30)),step=h/count;
-        const wave=(dx,reverse=false)=>{
-          let d='';
-          for(let i=0;i<count;i++){
-            const y=reverse?bottom-i*step:top+i*step,s=reverse?-step:step;
-            d+=`C${x+dx+(reverse?-5:5)} ${y+s/3} ${x+dx+(reverse?5:-5)} ${y+s*2/3} ${x+dx} ${y+s}`;
-          }
-          return d;
-        };
-        const left=`M${x-4} ${top}`+wave(-4),right=`M${x+4} ${top}`+wave(4);
-        const group=annotation(a);group.setAttribute('data-gap-scope',a.scope);
-        node(group,'path',{d:left+`L${x+4} ${bottom}`+wave(4,true)+'Z',
-          fill:opts.preview?'#fff':'var(--control, #fff)'});
-        node(group,'path',{d:left+right,fill:'none',stroke:'#64748b','stroke-width':1});
+        if(opts.layer!=='back'&&a.at)drawBreak(a.at.time,a.scope,a.at.lane,()=>annotation(a));
         continue;
       }
       if(a.kind==='band'){

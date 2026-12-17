@@ -19,7 +19,7 @@ const commands={
 };
 const blockOptions={
   clock:{freq:1,duty:50,negative:false,edge:true,clockShape:'square',slew:15,differential:false,dash:'none',diffMode:'clock'},
-  signal:{value:'1',slew:0},bus:{value:'',color:5,fill:null,eye:false,subEye:null},special:{value:'x',zStyle:'slope'},
+  signal:{value:'1',slew:0},bus:{value:'',color:5,fill:null,eye:false,subEye:null},special:{value:'x',zStyle:'slope',gapScope:undefined},
   text:{value:'',ink:'#263141',fill:null},pwl:{from:0,to:1,ink:'#634caa',points:null}
 };
 const arrowDefaults={style:'curve',heads:'end',label:'',startLabel:'',endLabel:'',ink:'#0041c4',lineStyle:'solid',order:'front',magnet:'snap',bend:-.45};
@@ -48,7 +48,7 @@ const schema = {
  },
  blockOptions, newFields:{signalSlew:'0–100 percent of reference 1T; 0 is vertical',diffMode:'clock | high | low | mesh; set differential:true',subEye:'Requires eye:true; {start,end,label?} with 0 ≤ start < end ≤ 1 within the bus block'}, clockSlew:"Percent of reference 1T, not the divided clock period; default 15 (0.15T). Narrow pulses cap the visible width.", enumValues:{
    freq:[8,4,2,1,.5,.25,.125],clockShape:['square','slew'],dash:['none','t','c','both'],
-   signal:['0','1'],special:['x','z','u','d','|'],zStyle:['slope','step'],color:[2,3,4,5,6,7,8,9],
+   signal:['0','1'],special:['x','z','u','d','|'],zStyle:['slope','step'],gapScope:['row','all'],color:[2,3,4,5,6,7,8,9],
    style:['straight','curve','curveEnd','curveStart','freeCurve','elbow','elbowStart','step','measure'],heads:['start','end','both','none'],
    lineStyle:['solid','dashed','dotted'],order:['front','back'],magnet:['snap','free']
  }, example
@@ -241,7 +241,8 @@ function apply(p,r){
    const x=b.start+b.phase,y=x+b.len;
    need(b.start>=0&&y<=end+1e-8,'Row '+l.id+' / '+b.id+': '+x+'..'+y+'T is outside 0..'+end+'T.');
    refs.set(b.id,[l,b]);
-   if(b.kind==='text'||b.kind==='pwl')continue;
+   if(b.gapScope!=null)need(b.kind==='special'&&b.value==='|'&&['all','row'].includes(b.gapScope),'gapScope requires a special | block and row or all.');
+   if(b.kind==='text'||b.kind==='pwl'||b.gapScope!=null)continue;
    need(!prev||x>=prev.stop-1e-8,'Row '+l.id+': '+b.id+' overlaps '+(prev?.id??'')+' at '+x+'T.');
    prev={id:b.id,stop:y};
   }

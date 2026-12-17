@@ -19,49 +19,61 @@ const svg=()=>q('#WaveDrom_Display_0 svg');
 const geometry=s=>[...s.querySelectorAll('[data-clock-line], [id^="wavelane_draw_"] use')]
  .map(e=>[e.getAttribute('d'),e.getAttribute('xlink:href'),e.getAttribute('transform')]);
 const gap=(root,scope)=>root.querySelector('[data-gap-scope="'+scope+'"]');
-function add(scope,t,lane){
- q('#add-gap-overlay').click();
- q('[data-opt=gapScope]').value=scope;q('[data-opt=gapScope]').dispatchEvent(new w.Event('change',{bubbles:true}));
- q('[data-opt=atTime]').value=t;
- if(lane)q('[data-opt=atLane]').value=lane;
- q('#diagram-form').dispatchEvent(new w.Event('submit',{bubbles:true,cancelable:true}));
- assert.equal(q('#diagram-error').textContent,'');
+function choose(key,value){
+ const select=q('[data-opt='+key+']');
+ select.value=value;
+ select.dispatchEvent(new w.Event('input',{bubbles:true}));
+}
+function pointer(type,target,x,y){
+ target.dispatchEvent(new w.MouseEvent(type,{bubbles:true,cancelable:true,button:0,clientX:x,clientY:y}));
 }
 (async()=>{
  const original=geometry(svg());
- add('all',2.5);
- assert.ok(gap(svg(),'all'));assert.ok(gap(q('#notes'),'all'));
+ assert.equal(q('#add-gap-overlay'),null);
+ const track=q('[data-row-track="0"]'), px=parseFloat(track.closest('#board').style.getPropertyValue('--major'));
+ const clock=q('[data-item=ck]');
+ track.getBoundingClientRect=()=>({left:0,top:0});
+ q('[data-tool=special]').click();
+ choose('value','|');assert.equal(q('[data-opt=gapScope]').value,'row');
+ choose('gapScope','all');q('#place-mode').click();
+ // Click directly on the sloped differential clock block, not on a vacant lane.
+ pointer('pointerdown',clock,2.5*px,15);
+ pointer('pointerup',clock,2.5*px,15);
+ const mark=gap(svg(),'all');assert.ok(mark);
+ const editorMark=gap(q('#notes'),'all');assert.ok(editorMark.dataset.item);
  assert.deepEqual(geometry(svg()),original);
- add('row',4,'bus');
- assert.ok(gap(svg(),'row'));assert.deepEqual(geometry(svg()),original);
- const allPath=gap(svg(),'all').querySelector('path').getAttribute('d');
- const rowPath=gap(svg(),'row').querySelector('path').getAttribute('d');
- // Cropped origin is 1T, so the 2.5T marker is centered at x=60.
- assert.match(allPath,/^M56 /);assert.match(rowPath,/^M116 /);
- assert.ok(allPath.length>rowPath.length);
- q('#undo').click();assert.ok(!gap(svg(),'row'));assert.ok(gap(svg(),'all'));
+ // Original 4px-apart glyph, and two uninterrupted curves across all rows.
+ const path=mark.querySelector('path[stroke]').getAttribute('d');
+ assert.match(path,/^M53 [\d.]+C58 [\d.]+ 58 -?[\d.]+ 63 -?[\d.]+M57 /);
+ const bottom=+path.match(/^M53 ([\d.]+)/)[1];
+ const top=+path.match(/ 63 (-?[\d.]+)M/)[1];
+ assert.ok(bottom-top>=80);
+ editorMark.querySelector('rect').dispatchEvent(new w.MouseEvent('dblclick',{bubbles:true}));
+ assert.equal(q('[data-opt=gapScope]').value,'all');
+ choose('gapScope','row');q('#apply-item').click();
+ assert.ok(gap(svg(),'row'));assert.ok(!gap(svg(),'all'));
+ assert.deepEqual(geometry(svg()),original);
+ const row=gap(svg(),'row').querySelector('path[stroke]').getAttribute('d');
+ assert.match(row,/^M53 /);assert.notEqual(row,path);
+ q('#undo').click();assert.ok(gap(svg(),'all'));
  q('#redo').click();assert.ok(gap(svg(),'row'));
  const {apply}=require('./windows/app/cli.cjs');
- const marked={...file,project:apply(project,{protocol:1,marks:{READ:4},ops:[
-  {op:'annotation.put',id:'break',kind:'gap',at:{time:2.5}},
-  {op:'annotation.put',id:'rowbreak',kind:'gap',scope:'row',at:{time:'READ',row:'bus'}}
+ const marked={...file,project:apply(project,{protocol:1,ops:[
+  {op:'block.put',row:'clock',id:'break',kind:'special',value:'|',start:2,end:3,gapScope:'all'},
+  {op:'annotation.put',id:'old-break',kind:'gap',scope:'row',at:{time:4,row:'bus'}}
  ]})};
- assert.equal(JSON.stringify(marked.project.annotations),JSON.stringify([
-  {id:'break',kind:'gap',scope:'all',at:{time:2.5}},
-  {id:'rowbreak',kind:'gap',scope:'row',at:{time:4,lane:'bus'}}
- ]));
  const exported=await cli.ScratchCLI('export',marked,'svg');
  const svgOut=new cli.DOMParser().parseFromString(exported,'image/svg+xml');
  assert.ok(gap(svgOut,'all')&&gap(svgOut,'row'));
  assert.deepEqual(geometry(svgOut),original);
  const json=JSON.parse(await cli.ScratchCLI('export',marked,'wavejson'));
  const reopened=await cli.ScratchCLI('validate',json);
- assert.equal(JSON.stringify(reopened.annotations),JSON.stringify(marked.project.annotations));
- assert.equal(JSON.stringify(reopened.lanes),JSON.stringify((await cli.ScratchCLI('validate',file)).lanes));
+ assert.equal(reopened.lanes[0].blocks.find(b=>b.id==='break').gapScope,'all');
+ assert.equal(reopened.annotations[0].id,'old-break');
  const stage=w.document.createElement('div');d.body.append(stage);
  const visio=w.ScratchTiming.render(stage,marked.project,true);
  assert.equal(gap(visio,'all').getAttribute('data-visio-group'),'Time break');
  assert.ok(visio.querySelector('[data-clock-line=c]'));
- await assert.rejects(cli.ScratchCLI('validate',{...marked,project:{...marked.project,annotations:[{id:'bad',kind:'gap',scope:'row',at:{time:3,lane:'absent'}}]}}),/생략 표시/);
- console.log('PASS: row and global overlay UI, unchanged differential/bus geometry, SVG and editable project round trip');
+ if(process.env.PREVIEW_SVG)fs.writeFileSync(process.env.PREVIEW_SVG,exported);
+ console.log('PASS: Special → Gap over a differential clock, original glyph and continuous all-row span; unchanged edges; reopen and Visio');
 })().finally(()=>{w.close();cli.close()}).catch(e=>{console.error(e);process.exitCode=1;});

@@ -44,9 +44,10 @@ const portable=process.argv[4]==='--portable';
   assert.match(svg,/href="#gap"/);
   assert.match(svg,/Times New Roman/);
   await fs.writeFile(path.join(cwd,'NoTicks.json'),JSON.stringify({format:'ScratchDrom',version:1,project:{
-   name:'No ticks',cycles:4,annotations:[{id:'gap',kind:'gap',scope:'all',at:{time:2}}],display:{axis:'none'},arrows:[],lanes:[{id:'data',name:'DATA',blocks:[
+   name:'No ticks',cycles:4,display:{axis:'none'},arrows:[],lanes:[{id:'data',name:'DATA',blocks:[
     {id:'a',kind:'bus',color:4,start:0,len:2,phase:0,value:'AA'},
-    {id:'b',kind:'bus',color:5,start:2,len:2,phase:0,value:'BB'}
+    {id:'b',kind:'bus',color:5,start:2,len:2,phase:0,value:'BB'},
+    {id:'gap',kind:'special',value:'|',gapScope:'all',start:1.5,len:1,phase:0}
    ]}]
   }}));
   await call(['export','--project','NoTicks.json','--out','no-ticks.svg']);

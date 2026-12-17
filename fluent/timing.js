@@ -25,7 +25,8 @@
   const instantZ=b=>b?.kind==='special'&&b.value==='z'&&b.zStyle==='step';
   const borderPaint=b=>typeof b?.border==='string'&&/^#[a-f0-9]{6}$/i.test(b.border)?b.border:null;
   const customBus=b=>b?.kind==='bus'&&typeof b.fill==='string'&&/^#[a-f0-9]{6}$/i.test(b.fill)?b.fill:null;
-  const outer=b=>b.kind==='pwl'||b.kind==='text';
+  const gapBlock=b=>b?.kind==='special'&&b.value==='|'&&['row','all'].includes(b.gapScope);
+  const outer=b=>b.kind==='pwl'||b.kind==='text'||gapBlock(b);
   function differentialNames(lane){
     if(!lane?.blocks.some(b=>b.kind==='clock'&&b.differential))return null;
     const parts=String(lane.name||'').split('/').map(s=>s.trim());
@@ -720,5 +721,5 @@
     padAnnotations(svg,g);
     return svg;
   }
-  globalThis.ScratchTiming={FONT,render,waveJSON,events,differentialNames,groupCatalog,groupChain,DEFAULT_SLEW};
+  globalThis.ScratchTiming={FONT,render,waveJSON,events,isGapOverlay:gapBlock,differentialNames,groupCatalog,groupChain,DEFAULT_SLEW};
 })();
