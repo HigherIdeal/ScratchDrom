@@ -13,7 +13,7 @@ const limit=(v,a,b)=>Math.max(a,Math.min(b,v)), valid=(x,a,b,f)=>Number.isFinite
 const kinds={clock:['클럭','M2 17H5V6H11V17H17V6H22'],signal:['신호','M2 17H7V7H15V17H22'],bus:['데이터 버스','M1 12L5 6H18L23 12L18 18H5Z M8 12H16'],special:['특수 신호','M3 6L14 17M14 6L3 17M17 15H22'],pwl:["PWL 신호",'M2 17H6L11 6H16L22 15'],text:['텍스트 상자','M2 4H22V20H2Z M7 8H17M12 8V17M10 17H14'],arrow:['화살표','M3 18H10Q16 18 16 11V5M12 9L16 5L20 9']};
 const busColors=[[2,'흰색','#ffffff'],[3,'노랑','#ffffb4'],[4,'주황','#ffe0b9'],[5,'파랑','#b9e0ff'],[6,'청록','#ccfdfe'],[7,'초록','#cdfdc5'],[8,'자홍','#f0c1fb'],[9,'빨강','#f5c2c0']];
 const hexColor=v=>typeof v==='string'&&/^#[0-9a-f]{6}$/i.test(v);
-const inkColors=['#263141','#344b66','#0041c4','#107c41','#8a5600','#b02a37','#743db8','#ffffff'];
+const inkColors=['#000000','#344b66','#0041c4','#107c41','#8a5600','#b02a37','#743db8','#ffffff'];
 const busPaint=b=>b.fill||busColor(b.color);
 const busColor=v=>busColors.find(c=>c[0]===v)?.[2]||'#b9e0ff';
 const freqs=[8,4,2,1,.5,.25,.125], rateLabels=['8×','4×','2×','1×','½×','¼×','⅛×'];
@@ -34,7 +34,7 @@ const anchorKeys=['left','right','center','top','bottom'];
 let arrowHover=null;
 function status(s){$('#status').textContent=s}
 const toolDefaults={};
-function defaults(kind){return {kind,border:null,len:kind==='clock'?4:1,phase:0,freq:1,duty:50,negative:false,edge:true,...(kind==='clock'?{clockShape:'square',slew:ScratchTiming.DEFAULT_SLEW,differential:false,dash:'none',diffMode:'clock'}:kind==='signal'?{slew:0}:null),value:({bus:'A6',signal:'1',special:'x',text:"text"})[kind]||'',color:5,...(kind==='bus'?{fill:null,eye:false,subEye:null}:kind==='text'?{ink:'#263141',fill:null}:kind==='pwl'?{ink:'#634caa'}:null),from:0,to:1,style:kind==='arrow'?'curve':'straight',heads:'end',label:'',...(kind==='arrow'?{ink:'#0041c4',lineStyle:'solid',order:'front',magnet:'snap',bend:-.45}:null),...(kind==='special'?{zStyle:'slope'}:null)}}
+function defaults(kind){return {kind,border:null,len:kind==='clock'?4:1,phase:0,freq:1,duty:50,negative:false,edge:true,...(kind==='clock'?{clockShape:'square',slew:ScratchTiming.DEFAULT_SLEW,differential:false,dash:'none',diffMode:'clock'}:kind==='signal'?{slew:0}:null),value:({bus:'A6',signal:'1',special:'x',text:"text"})[kind]||'',color:5,...(kind==='bus'?{fill:null,eye:false,subEye:null}:kind==='text'?{ink:'#000000',fill:null}:kind==='pwl'?{ink:'#634caa'}:null),from:0,to:1,style:kind==='arrow'?'curve':'straight',heads:'end',label:'',...(kind==='arrow'?{ink:'#0041c4',lineStyle:'solid',order:'front',magnet:'snap',bend:-.45}:null),...(kind==='special'?{zStyle:'slope'}:null)}}
 function rememberTool(kind,item){
  const keys=kind==='arrow'?arrowFields:Object.keys(defaults(kind));
  toolDefaults[kind]=Object.fromEntries(keys.map(k=>[k,item[k]]));
@@ -77,7 +77,7 @@ const opts=(k,v,items)=>'<select data-opt="'+k+'">'+items.map(([x,n])=>'<option 
 const brush=()=>sim('M14 12L20 6Q22 4 20 2Q18 1 16 3L10 10M14 12Q14 16 10 19Q7 21 3 20Q6 18 6 15Q6 11 10 10Z');
 function palette(name,key,o){
  const bus=o.kind==='bus'&&key==='fill',ink=key!=='fill';
- const base=bus?busColor(o.color):ink?(o.kind==='arrow'?'#0041c4':o.kind==='pwl'?'#634caa':'#263141'):'#fffbeb';
+ const base=bus?busColor(o.color):ink?(o.kind==='arrow'?'#0041c4':o.kind==='pwl'?'#634caa':'#000000'):'#fffbeb';
  const native=bus?busColors.map(([value,label,hex])=>({key:'color',value,label,hex,checked:!o.fill&&o.color===value})):
   (ink?inkColors:busColors.map(x=>x[2])).map((hex,i)=>({key,value:hex,label:(ink?['먹색','남색','파랑','초록','갈색','빨강','보라','흰색'][i]:busColors[i][1]),hex,checked:o[key]===hex}));
  const empty=!bus&&!ink?'<button type="button" class="clear-swatch" data-clear-fill>배경 없음</button>':'';
@@ -451,6 +451,7 @@ function renderGrid(){
 function render(){
  renderGrid();paintGroupHighlight();
  $('#name').value=st.name;
+ $('#time-axis').value=st.display?.axis??'numeric';
  $('#signal-font-pt').value=st.display?.fontPt??'';
  $('#signal-gap-pt').value=st.display?.gapPt??'';
  $('#undo').disabled=!history.length;$('#redo').disabled=!future.length;
@@ -1678,8 +1679,12 @@ for(const [id,key,min,max] of [['signal-font-pt','fontPt',6,24],['signal-gap-pt'
   });
  };
 }
+$('#time-axis').onchange=e=>{
+ const axis=e.target.value;
+ if(axis!==(st.display?.axis??'numeric'))change(()=>{st.display={...st.display,axis};});
+};
 $('#reset-display').onclick=()=>{
- if(st.display?.fontPt!=null||st.display?.gapPt!=null)change(()=>{delete st.display.fontPt;delete st.display.gapPt;});
+ if(st.display)change(()=>{delete st.display;});
 };
 const diagramDialog=$('#diagram-dialog'), diagramForm=$('#diagram-form'), diagramWhich=$('#diagram-which');
 const annotationLabel={band:"Don't Care 띠",marker:'X 마커',text:'자유 주석'};

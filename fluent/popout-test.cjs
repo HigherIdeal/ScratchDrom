@@ -18,6 +18,18 @@ const w=dom.window,d=w.document,$=x=>d.querySelector(x);
  const sheet=old.querySelector('#sheet');
  const surface=old.querySelector('.surface');
  assert.match(sheet.textContent,/OLD/);
+ const axis=$('#time-axis'),ticks=()=>sheet.querySelectorAll('#gmarks_0 text').length;
+ const grid=sheet.querySelectorAll('#gmarks_0 line').length;
+ assert.ok(ticks()>0&&grid>0);
+ for(const label of sheet.querySelectorAll('#gmarks_0 text, #wavelane_0_0 > text, [data-bus-label] text')){
+  assert.match(label.style.fontFamily,/Times New Roman/);assert.match(label.style.fill,/^(#000|rgb\(0, 0, 0\))$/);
+ }
+ axis.value='none';axis.dispatchEvent(new w.Event('change'));
+ assert.equal($('.ticks').children.length,0);assert.equal(ticks(),0);
+ assert.equal(sheet.querySelectorAll('#gmarks_0 line').length,grid);
+ $('#undo').click();assert.ok(ticks()>0);assert.equal(axis.value,'numeric');
+ $('#redo').click();assert.equal(ticks(),0);assert.equal(axis.value,'none');
+ axis.value='numeric';axis.dispatchEvent(new w.Event('change'));assert.ok(ticks()>0);
  surface.dispatchEvent(new child.window.MouseEvent('pointerdown',{clientX:10,clientY:20,button:0}));
  surface.dispatchEvent(new child.window.MouseEvent('pointermove',{clientX:45,clientY:85,button:0}));
  surface.dispatchEvent(new child.window.MouseEvent('pointerup'));

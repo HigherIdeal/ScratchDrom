@@ -214,7 +214,7 @@ globalThis.ScratchVisio=(()=>{
        cell('VerticalAlign',1)+cell('TxtWidth',V(w))+cell('TxtHeight',V(h))+
        cell('TxtPinX',V((x+r)/2-box[0]))+cell('TxtPinY',V(box[3]-(y+b)/2))+
        cell('TxtLocPinX',V(w/2))+cell('TxtLocPinY',V(h/2));
-     const sections='<Section N="Character"><Row IX="0">'+cell('Size',V(caption.font),'PT')+cell('Color',caption.ink)+cell('Style',caption.bold?1:0)+'</Row></Section>'+
+     const sections='<Section N="Character"><Row IX="0">'+cell('Font',0)+cell('Size',V(caption.font),'PT')+cell('Color',caption.ink)+cell('Style',caption.bold?1:0)+'</Row></Section>'+
        '<Section N="Paragraph"><Row IX="0">'+cell('HorzAlign',1)+'</Row></Section>';
      return [cells,sections,'<Text><cp IX="0"/><pp IX="0"/>'+xml(caption.text).replace(/\r\n?|\n/g,'&#10;')+'</Text>'];
    }
@@ -301,7 +301,7 @@ globalThis.ScratchVisio=(()=>{
     'docProps/core.xml':'<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>'+xml(state.name||'ScratchDrom')+'</dc:title></cp:coreProperties>',
     'docProps/app.xml':'<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties"><Application>ScratchDrom</Application></Properties>',
     'visio/document.xml':'<VisioDocument'+documentAttrs+'><DocumentSettings TopPage="0" DefaultTextStyle="0" DefaultLineStyle="0" DefaultFillStyle="0" DefaultGuideStyle="0"/>'+
-      '<FaceNames><FaceName NameU="Arial"/></FaceNames><StyleSheets><StyleSheet ID="0" NameU="No Style" Name="No Style">'+
+      '<FaceNames><FaceName NameU="Times New Roman"/></FaceNames><StyleSheets><StyleSheet ID="0" NameU="No Style" Name="No Style">'+
       cell('EnableLineProps',1)+cell('EnableFillProps',1)+cell('EnableTextProps',1)+
       '</StyleSheet></StyleSheets><DocumentSheet'+baseStyle+'/></VisioDocument>',
     'visio/_rels/document.xml.rels':relationships(rel(1,VR+'pages','pages/pages.xml'),rel(2,VR+'windows','windows.xml')),

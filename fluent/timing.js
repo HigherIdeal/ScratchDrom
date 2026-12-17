@@ -1,6 +1,7 @@
 (() => {
   'use strict';
   const NS='http://www.w3.org/2000/svg', XLINK='http://www.w3.org/1999/xlink';
+  const FONT="'Times New Roman', 'Liberation Serif', serif";
   const T=40, BRICK=20, EPS=1e-7, DEFAULT_SLEW=15;
   const num=(v,d=0)=>Number.isFinite(Number(v))?Number(v):d;
   const begin=b=>num(b.start)+num(b.phase);
@@ -163,7 +164,7 @@
     const edge=stockArrows(signal,lanes,arrows,scale);
     const groupSignal=nodes=>nodes.map(({group,first,children})=>group?[group.name,...groupSignal(children)]:signal[first]);
     const grouped=groupSignal(groupRuns(lanes,groupCatalog(state)));
-    return {head:{tick:count===1?Math.ceil(state.origin||0)+' 1':Math.ceil(state.origin||0)},...(needsResolution?{config:{hscale:scale}}:{}),signal:grouped,...(edge.length?{edge}:{}),
+    return {...((state.display?.axis??'numeric')==='numeric'?{head:{tick:count===1?Math.ceil(state.origin||0)+' 1':Math.ceil(state.origin||0)}}:{}),...(needsResolution?{config:{hscale:scale}}:{}),signal:grouped,...(edge.length?{edge}:{}),
       ...(extended?{scratchdrom:{version:1,cycles:count,lanes,arrows,...(state.groups?.length?{groups:state.groups}:{})}}:{})};
   }
   function stockArrows(signal,lanes,arrows,scale){
@@ -220,7 +221,9 @@
   const stepAcross=(a,b)=>a&&b&&(a.value==='z'||b.value==='z')&&(instantZ(a.b)||instantZ(b.b));
   // A gap draws a break over the held level; it is not a new waveform level.
   const holdGap=(span,prior)=>({...span,value:prior?.value||'x'});
-  const visioCap=w=>Math.min(6,Math.max(0,w)*.35);
+  // WaveDrom's X runs from (3,0) to (9,20): 3 px for each 10 px half.
+  const visioCap=w=>Math.min(3,Math.max(0,w)*.35);
+  const eyeJoinCap=w=>Math.min(6,Math.max(0,w)*.35);
   const notes=()=>globalThis.ScratchNotes;
   const lines=value=>notes()?.lines(value)||String(value??'').split(/\r\n?|\n/);
   const multiline=(text,value,x,y,step)=>notes()?.multiline(text,value,x,y,step);
@@ -253,7 +256,7 @@
       shape.append(el(doc,'path',{d:`M${a+cap} ${y}H${z-cap}M${a+cap*2} ${y-cap/2}L${a+cap} ${y}L${a+cap*2} ${y+cap/2}M${z-cap*2} ${y-cap/2}L${z-cap} ${y}L${z-cap*2} ${y+cap/2}`,stroke:color,fill:'none','stroke-width':.8}));
       if(size>=2){
         const x=(a+z)/2;
-        shape.append(el(doc,'text',{x,y,'text-anchor':'middle','dominant-baseline':'central',style:`font-size:${size}px;fill:#78350f;stroke:#fef3c7;stroke-width:1.5;paint-order:stroke;text-anchor:middle;dominant-baseline:central`},caption));
+        shape.append(el(doc,'text',{x,y,'text-anchor':'middle','dominant-baseline':'central',style:`font-family:${FONT};font-size:${size}px;fill:#000;stroke:#fef3c7;stroke-width:1.5;paint-order:stroke;text-anchor:middle;dominant-baseline:central`},caption));
       }
     }
     group.append(shape);
@@ -280,7 +283,7 @@
       const pad=Math.min(2,(right-left)*.15),inner=right-left-2*pad;
       if(inner<=0)continue;
       const x=left+pad,frame=el(doc,'svg',{x,y:0,width:inner,height:20,viewBox:`${x} 0 ${inner} 20`,overflow:'hidden','data-bus-label':''});
-      const text=el(doc,'text',{x:center,y:cy,'text-anchor':'middle','dominant-baseline':'central',style:'text-anchor:middle;dominant-baseline:central',...(tag&&!b.value?{'data-visio-empty':''}:{})},caption);
+      const text=el(doc,'text',{x:center,y:cy,'text-anchor':'middle','dominant-baseline':'central',style:'font-family:'+FONT+';fill:#000;text-anchor:middle;dominant-baseline:central',...(tag&&!b.value?{'data-visio-empty':''}:{})},caption);
       if(tag)frame.setAttribute("data-item",b.id);
       frame.append(text);drawing.append(frame);
       const rows=lines(caption);
@@ -461,11 +464,11 @@
       }
       const entering=tag&&!s.clock&&previous?.b?.kind==='bus';
       if((tag||eyeBus(next?.b))&&!s.clock&&next?.b?.kind==='bus'&&!instantZ(s.b)){
-        tail=visioCap(w);
+        tail=(tag?visioCap:eyeJoinCap)(w);
         busJoin(x+w,x+w-tail);
       }
       if(entering||(!s.clock&&eyeBus(previous?.b))){
-        if(!instantZ(s.b)){offset=visioCap(w);busJoin(x,x+offset);}
+        if(!instantZ(s.b)){offset=(tag?visioCap:eyeJoinCap)(w);busJoin(x,x+offset);}
       }else if(s.clock&&(prior!==s.value||s.edge)){
         const yy=s.value==='1'?0:BRICK;
         group.append(el(doc,'path',{d:`M${x} ${BRICK-yy}V${yy}`,class:'s1',
@@ -573,7 +576,7 @@
       let labelY=(BRICK-names[i].reduce((a,n)=>a+font(n)*step,0)-(pairs[i]?2:0))/2;
       for(const [index,label] of [...group.querySelectorAll(':scope > text')].entries()){
         const value=names[i][index],n=font(value);
-        label.style.fontSize=fontPt+'pt';label.style.dominantBaseline='central';
+        label.style.fontFamily=FONT;label.style.fill='#000';label.style.fontSize=fontPt+'pt';label.style.dominantBaseline='central';
         const center=labelY+n*step/2,x=+label.getAttribute('x');
         if(!multiline(label,value,x,center,step)){label.textContent=value;label.setAttribute('y',center);}
         labelY+=n*step+(pairs[i]?2:0);
@@ -596,7 +599,7 @@
       const hi=yByIndex[first]-heights[first]/2,lo=yByIndex[last]+heights[last]/2,mid=(hi+lo)/2,m=4;
       const d=`M${braceX+6} ${hi}Q${braceX} ${hi} ${braceX} ${hi+m}V${mid-m}Q${braceX} ${mid} ${braceX-6} ${mid}Q${braceX} ${mid} ${braceX} ${mid+m}V${lo-m}Q${braceX} ${lo} ${braceX+6} ${lo}`;
       item.append(el(svg.ownerDocument,'path',{d,fill:'none',stroke:'#334155','stroke-width':1.15}));
-      const label=el(svg.ownerDocument,'text',{'text-anchor':'end',fill:'#243248',style:'font-size:'+fontPt+'pt;dominant-baseline:central'});
+      const label=el(svg.ownerDocument,'text',{'text-anchor':'end',fill:'#000',style:'font-family:'+FONT+';font-size:'+fontPt+'pt;dominant-baseline:central'});
       item.append(label);g.append(item);
       const lx=braceX-11;
       if(!multiline(label,group.name,lx,mid,step)){label.textContent=group.name;label.setAttribute('x',lx);label.setAttribute('y',mid);}
@@ -709,8 +712,9 @@
       svg.setAttribute('data-time-origin',origin);svg.setAttribute('data-time-span',span);
     }
     globalThis.ScratchNotes?.drawAxis?.(g,state,{step:T,count,bottom:layout.yByIndex.at(-1)+layout.heights.at(-1)/2});
+    for(const text of g.querySelectorAll('#gmarks_0 text')){text.style.fontFamily=FONT;text.style.fill='#000';}
     padAnnotations(svg,g);
     return svg;
   }
-  globalThis.ScratchTiming={render,waveJSON,events,differentialNames,groupCatalog,groupChain,DEFAULT_SLEW};
+  globalThis.ScratchTiming={FONT,render,waveJSON,events,differentialNames,groupCatalog,groupChain,DEFAULT_SLEW};
 })();

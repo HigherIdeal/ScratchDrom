@@ -42,6 +42,25 @@ const portable=process.argv[4]==='--portable';
   assert.match(svg,/M46 15 C74 15 58 45 86 45/);assert.match(svg,/#0041c4/);assert.match(svg,/data-arrow-node/);assert.match(svg,/font-size:11px;fill:#000/);
   assert.doesNotMatch(svg, /href="#(?:0m0|1m1)"/);
   assert.match(svg,/href="#gap"/);
+  assert.match(svg,/Times New Roman/);
+  await fs.writeFile(path.join(cwd,'NoTicks.json'),JSON.stringify({format:'ScratchDrom',version:1,project:{
+   name:'No ticks',cycles:4,display:{axis:'none'},arrows:[],lanes:[{id:'data',name:'DATA',blocks:[
+    {id:'a',kind:'bus',color:4,start:0,len:2,phase:0,value:'AA'},
+    {id:'b',kind:'bus',color:5,start:2,len:2,phase:0,value:'BB'}
+   ]}]
+  }}));
+  await call(['export','--project','NoTicks.json','--out','no-ticks.svg']);
+  const noTicks=await fs.readFile(path.join(cwd,'no-ticks.svg'),'utf8');
+  const grid=noTicks.slice(noTicks.indexOf('id="gmarks_0"'),noTicks.indexOf('id="wavelane_0_0"'));
+  assert.match(grid,/<line /);assert.doesNotMatch(grid,/<text[ >]/);
+  await call(['export','--project','NoTicks.json','--out','native-bus.vsdx']);
+  const native=await fs.readFile(path.join(cwd,'native-bus.vsdx'),'utf8');
+  assert.match(native,/<FaceName NameU="Times New Roman"/);
+  for(const id of ['a','b']){
+   const shape=native.match(new RegExp('NameU="bus '+id+'"[\\s\\S]*?</Shape>'))?.[0];
+   assert.ok(shape);assert.match(shape,/<Text>.*(?:AA|BB)<\/Text>/);
+   assert.match(shape,/<Cell N="X" V="0\.03125"\/>/);
+  }
   await call(['export','--project','WaveDrom.json','--out','wave.vsdx']);
   assert.equal((await fs.readFile(path.join(cwd,'wave.vsdx'))).subarray(0,2).toString(),'PK');
   console.log('PASS: packaged FSDB → editable project → SVG, Unicode paths and no overwrite');
