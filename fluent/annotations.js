@@ -129,8 +129,31 @@ globalThis.ScratchNotes = (() => {
       path(group,'M'+points.map(move).join(' L'),color(b.border,ink),null,!opts.preview);
       if(!opts.preview) for(const [cx,cy] of points) node(group,'circle',{cx,cy,r:2.3,fill:'#fff',stroke:color(b.border,ink)});
     }
-    const annotation=a=>node(layer,'g',{'data-free-note':a.id,'data-kind':a.kind,'data-visio-group':opts.visio?({band:'Don’t Care band',marker:'X marker',text:'Free annotation'})[a.kind]:undefined});
+    const annotation=a=>node(layer,'g',{'data-free-note':a.id,'data-kind':a.kind,'data-visio-group':opts.visio?({band:'Don’t Care band',marker:'X marker',text:'Free annotation',gap:'Time break'})[a.kind]:undefined});
     for(const a of state.annotations||[]){
+      if(a.kind==='gap'){
+        if(opts.layer==='back'||!a.at||!g.rowEdges)continue;
+        const t=a.at.time, x=g.x(t);
+        if(!finite(t,x)||t<0||t>(state.span??state.cycles))continue;
+        const edges=(a.scope==='all'?state.lanes.map(l=>l.id):[a.at.lane]).map(g.rowEdges).filter(e=>e?.every(Number.isFinite));
+        if(!edges.length)continue;
+        const top=Math.min(...edges.map(e=>e[0]))-2,bottom=Math.max(...edges.map(e=>e[1]))+2;
+        const h=bottom-top,count=Math.max(1,Math.ceil(h/30)),step=h/count;
+        const wave=(dx,reverse=false)=>{
+          let d='';
+          for(let i=0;i<count;i++){
+            const y=reverse?bottom-i*step:top+i*step,s=reverse?-step:step;
+            d+=`C${x+dx+(reverse?-5:5)} ${y+s/3} ${x+dx+(reverse?5:-5)} ${y+s*2/3} ${x+dx} ${y+s}`;
+          }
+          return d;
+        };
+        const left=`M${x-4} ${top}`+wave(-4),right=`M${x+4} ${top}`+wave(4);
+        const group=annotation(a);group.setAttribute('data-gap-scope',a.scope);
+        node(group,'path',{d:left+`L${x+4} ${bottom}`+wave(4,true)+'Z',
+          fill:opts.preview?'#fff':'var(--control, #fff)'});
+        node(group,'path',{d:left+right,fill:'none',stroke:'#64748b','stroke-width':1});
+        continue;
+      }
       if(a.kind==='band'){
         if(opts.layer==='front'||!a.a||!a.b)continue;
         const side=g.y(a.a.lane)<=g.y(a.b.lane)?.5:-.5;

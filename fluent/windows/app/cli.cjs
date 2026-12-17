@@ -23,7 +23,7 @@ const blockOptions={
   text:{value:'',ink:'#263141',fill:null},pwl:{from:0,to:1,ink:'#634caa',points:null}
 };
 const arrowDefaults={style:'curve',heads:'end',label:'',startLabel:'',endLabel:'',ink:'#0041c4',lineStyle:'solid',order:'front',magnet:'snap',bend:-.45};
-const annotationFields=['kind','a','b','at','label','value','align','fill','ink','border'];
+const annotationFields=['kind','a','b','at','scope','label','value','align','fill','ink','border'];
 const example={protocol:1,name:'Fast clock + delayed DQ',end:4,marks:{READ:1},ops:[
   {op:'row.put',id:'ck',name:'CLK'},{op:'row.put',id:'fast',name:'CLK ×8'},{op:'row.put',id:'dq',name:'DQ'},
   {op:'block.put',id:'clk',row:'ck',kind:'clock',start:0,end:'END'},
@@ -42,7 +42,7 @@ const schema = {
   'block.delete':{required:['id'],note:'requires deleting attached arrows first'},
   'arrow.put':{required:['id','a and b when inserting'],options:{...arrowDefaults,index:'0-based arrow order'},endpoints:[{block:'block id',anchor:'left|right|top|bottom|center'},{row:'row id',time:'time',offset:'optional −3..3 base row heights, independent of added gaps'}]},
   'arrow.delete':{required:['id']},
-  'annotation.put':{required:['id','kind when inserting'],kinds:{band:['a','b','label','fill','ink','border'],marker:['at','ink'],text:['at','value','align','ink','fill','border']},endpoint:{row:'row id',time:'number or named expression; text may extend outside 0..END',offset:'optional −3..3 base row heights; band defaults to above a and below b'}},
+  'annotation.put':{required:['id','kind when inserting'],kinds:{gap:['at','scope (all | row, default all)'],band:['a','b','label','fill','ink','border'],marker:['at','ink'],text:['at','value','align','ink','fill','border']},endpoint:{row:'row id',time:'number or named expression; text may extend outside 0..END',offset:'optional −3..3 base row heights; band defaults to above a and below b'},gapEndpoint:{time:'number or named expression',row:'required only for scope row'}},
   'annotation.delete':{required:['id']},
   'display.set':{options:{fontPt:'6–24 or null to reset',gapPt:'0–36 or null to reset',axis:'numeric | marks | none; numeric by default'}}
  },
@@ -194,6 +194,16 @@ function apply(p,r){
     case 'annotation.put':{
      fields(o,['op','id',...annotationFields]);const list=p.annotations??=[];
      const i=list.findIndex(a=>a.id===o.id),old=list[i],kind=o.kind??old?.kind;
+     if(kind==='gap'){
+      fields(o,['op','id','kind','at','scope']);
+      const scope=o.scope??old?.scope??'all',at=o.at??(old?.kind==='gap'?{time:old.at.time,...(scope==='row'&&old.at.lane?{row:old.at.lane}:{})}:null);
+      need(['all','row'].includes(scope),'Expected gap scope all or row.');
+      fields(at,['time','row']);
+      need(scope==='all'?at.row==null:row(at.row),'Expected a row only for a row-scoped gap.');
+      const annotation={id:o.id,kind,scope,at:{time:time(at.time,marks),...(scope==='row'?{lane:at.row}:{})}};
+      if(i<0)list.push(annotation);else list[i]=annotation;
+      break;
+     }
      need(['band','marker','text'].includes(kind),'Unknown or missing annotation kind.');
      const coords=kind==='band'?['a','b']:['at'];
      const appearance=kind==='band'?['label','fill','ink','border']:kind==='marker'?['ink']:['value','align','fill','ink','border'];

@@ -4,13 +4,13 @@ ScratchDrom은 타이밍도를 블록으로 편집하고, 이미지나 Visio로 
 
 ## 설치와 실행
 
-- **Windows x64 포터블:** `ScratchDrom-3.5.4-Windows-x64.exe`를 실행합니다. 압축 해제나 별도 변환기 설치는 필요 없습니다.
-- **Windows x64 설치판:** `ScratchDrom-Setup-3.5.4-Windows-x64.exe`로 설치한 뒤 시작 메뉴에서 엽니다. 두 EXE 모두 미서명입니다. 사내 정책으로 차단되면 정책을 우회하지 말고 관리자에게 문의하세요.
-- **Linux x64, RHEL 8 계열:** `ScratchDrom-3.5.4-RHEL8-x64.zip`을 풀고 그 폴더에서 `./scratchdrom`을 실행합니다. 헤드리스 CLI에서 이미지 렌더링을 하려면 Xvfb와 xauth가 필요합니다.
+- **Windows x64 포터블:** `ScratchDrom-3.5.5-Windows-x64.exe`를 실행합니다. 압축 해제나 별도 변환기 설치는 필요 없습니다.
+- **Windows x64 설치판:** `ScratchDrom-Setup-3.5.5-Windows-x64.exe`로 설치한 뒤 시작 메뉴에서 엽니다. 두 EXE 모두 미서명입니다. 사내 정책으로 차단되면 정책을 우회하지 말고 관리자에게 문의하세요.
+- **Linux x64, RHEL 8 계열:** `ScratchDrom-3.5.5-RHEL8-x64.zip`을 풀고 그 폴더에서 `./scratchdrom`을 실행합니다. 헤드리스 CLI에서 이미지 렌더링을 하려면 Xvfb와 xauth가 필요합니다.
 
 ```sh
-unzip ScratchDrom-3.5.4-RHEL8-x64.zip
-cd ScratchDrom-3.5.4-RHEL8-x64
+unzip ScratchDrom-3.5.5-RHEL8-x64.zip
+cd ScratchDrom-3.5.5-RHEL8-x64
 ./scratchdrom
 ```
 
@@ -48,7 +48,7 @@ Linux:
 Windows 포터블 PowerShell, EXE와 FSDB를 같은 폴더에 둔 경우:
 
 ```powershell
-Start-Process -Wait -NoNewWindow .\ScratchDrom-3.5.4-Windows-x64.exe -ArgumentList '--cli fsdb-import --fsdb capture.fsdb --start 200ns --clock 2ns --cycles 16 --signals top.ck,top.dq --out window.json --result result.json'
+Start-Process -Wait -NoNewWindow .\ScratchDrom-3.5.5-Windows-x64.exe -ArgumentList '--cli fsdb-import --fsdb capture.fsdb --start 200ns --clock 2ns --cycles 16 --signals top.ck,top.dq --out window.json --result result.json'
 ```
 
 - `--start`는 원본 덤프의 절대 시작 시각입니다.
@@ -74,3 +74,10 @@ Agent용 명령 구조와 입력 예제는 [Agent Skill](../skills/scratchdrom/S
 ### 파형 글꼴과 상단 시간 눈금
 
 미리보기와 내보낸 그림에서 파형 글자는 기본적으로 검은색 Times New Roman으로 표시됩니다. 글꼴이 없는 환경에서는 시스템의 세리프 글꼴로 표시합니다. **파형 표시 → 상단 시간 눈금**에서 숫자, 이름 눈금, 숨기기를 선택합니다. 숫자만 숨겨도 시간 격자와 파형 위치는 그대로 유지되며, 선택은 프로젝트에 저장됩니다.
+
+
+### 파형 위 생략 표시
+
+미리보기 도구 막대의 **생략 표시**에서 위치를 T 단위로 입력합니다. 기본값인 **모든 행**은 한 개의 세로 표시를 겹쳐 그립니다. **한 행**을 선택하면 지정한 신호에만 표시합니다. 파형의 값, 클럭 위상·경사, 시간축 자체는 변하지 않습니다. 기존 WaveDrom `|` 블록의 해석은 그대로입니다.
+
+CLI 예: `{"op":"annotation.put","id":"break","kind":"gap","scope":"all","at":{"time":2.5}}`. `scope:"row"`라면 `at`에 `row`도 넣습니다. WaveJSON 내보내기에서는 ScratchDrom 확장 데이터에 저장되므로 순정 WaveDrom에는 새 생략 표시가 나타나지 않습니다.

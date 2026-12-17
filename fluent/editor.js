@@ -304,6 +304,7 @@ function cropped(){
  st.lanes.forEach((l,i)=>l.blocks.forEach(b=>mark(i,b.kind==='clock'&&b.phase>0?b.start:pos(b),end(b))));
  st.arrows.forEach(a=>[a.a,a.b].forEach(p=>mark(rowIndex.get(p.lane),p.time,p.time)));
  for(const a of st.annotations||[])for(const p of [a.a,a.b,a.at].filter(Boolean)){
+  if(a.kind==='gap')continue; // A break mark never changes the data's crop or clock phase.
   const t=a.kind==='text'?Math.max(0,Math.min(p.time,st.cycles)):p.time;
   mark(rowIndex.get(p.lane),t,t);
  }
@@ -496,7 +497,7 @@ function drawPlacement(){
  Object.assign(el.style,{left:(pos(b)*px)+'px',top:(layout[from.i].top+9+(b.offset||0)*R)+'px',width:b.len*px+'px'});
  el.classList.toggle('occupied',!!occupied(b,from.i));
 }
-const noteGeo=()=>({x:t=>t*zoom(),y:l=>layout[typeof l==='number'?l:st.lanes.findIndex(x=>x.id===l)]?.center,rowHeight:R});
+const noteGeo=()=>({x:t=>t*zoom(),y:l=>layout[typeof l==='number'?l:st.lanes.findIndex(x=>x.id===l)]?.center,rowHeight:R, rowEdges:l=>{const r=layout[st.lanes.findIndex(x=>x.id===l)];return r?[r.top,r.bottom]:null;}});
 function drawOverlay(draft=gesture?.destination?.arrow&&!gesture.inTrash?gesture.destination.arrow:null){
  const n=$('#notes'),back=$('#notes-back');if(!n||!back)return;
  syncTopBand();
@@ -1473,7 +1474,12 @@ function readProject(raw,title,warnings){
  const rowIds=new Set(p.lanes.map(l=>l.id)),caption=v=>typeof v==='string'&&v.length<=120;
  for(const a of p.annotations||[]){
   register(a?.id);
-  assert(['band','marker','text'].includes(a.kind)&&['fill','border','ink'].every(k=>a[k]==null||hexColor(a[k])),'주석 종류 또는 색상이 올바르지 않습니다.');
+  assert(['band','marker','text','gap'].includes(a.kind)&&['fill','border','ink'].every(k=>a[k]==null||hexColor(a[k])),'주석 종류 또는 색상이 올바르지 않습니다.');
+  if(a.kind==='gap'){
+   assert(['all','row'].includes(a.scope)&&a.at&&n(a.at.time,0,p.cycles)
+    &&(a.scope==='all'?a.at.lane==null:rowIds.has(a.at.lane)),'생략 표시의 시간 또는 적용 범위가 올바르지 않습니다.');
+   continue;
+  }
   const text=a.kind==='text',band=a.kind==='band';
   assert(!text||caption(a.value)&&(a.align==null||['left','center','right'].includes(a.align)),'주석 텍스트가 올바르지 않습니다.');
   assert(!band||a.label==null||caption(a.label),'음영 라벨이 올바르지 않습니다.');
@@ -1687,7 +1693,7 @@ $('#reset-display').onclick=()=>{
  if(st.display)change(()=>{delete st.display;});
 };
 const diagramDialog=$('#diagram-dialog'), diagramForm=$('#diagram-form'), diagramWhich=$('#diagram-which');
-const annotationLabel={band:"Don't Care 띠",marker:'X 마커',text:'자유 주석'};
+const annotationLabel={gap:'생략 표시',band:"Don't Care 띠",marker:'X 마커',text:'자유 주석'};
 function showDiagramFields(kind){
  const key=diagramWhich.value, editor=$('#diagram-fields');
  $('#diagram-error').textContent='';
@@ -1701,8 +1707,17 @@ function showDiagramFields(kind){
  const a=st.annotations?.find(a=>a.id===key);
  kind??=a?.kind??'text';
  if(!st.lanes.length){editor.innerHTML='<p class="tip">주석의 위치 기준이 될 신호 행을 먼저 추가하세요.</p>';return;}
- const band=kind==='band',marker=kind==='marker', text=kind==='text';
+ const band=kind==='band',text=kind==='text';
  const rows=st.lanes.map(l=>[l.id,l.name]);
+ if(kind==='gap'){
+  const scope=a?.scope??'all';
+  editor.innerHTML=fld('종류',opts('annotationKind',kind,Object.entries(annotationLabel)))
+   +fld('적용 범위',opts('gapScope',scope,[['all','모든 행'],['row','한 행']]))
+   +'<div id="gap-row-field"'+(scope==='all'?' hidden':'')+'>'+fld('신호 행',opts('atLane',a?.at?.lane??rows[0][0],rows))+'</div>'
+   +fld('시간 (T)',inp('atTime',a?.at?.time??Math.min(1,st.cycles),'number','required min="0" max="'+st.cycles+'" step="any"'))
+   +'<p class="tip">파형과 시간을 바꾸지 않고 위에 생략 표시만 얹습니다.</p>';
+  return;
+ }
  const anchor=(which,point,offset,rowIndex,label)=>{
   const lo=text?-16:0,hi=st.cycles+(text?16:0), t=point?.time??(which==='b'?1:0);
   return '<div class="diagram-anchor">'+fld(label,opts(which+'Lane',point?.lane??rows[rowIndex][0],rows))
@@ -1716,15 +1731,19 @@ function showDiagramFields(kind){
   +(text?fld('정렬',opts('align',a?.align??'left',[['left','왼쪽'],['center','가운데'],['right','오른쪽']])):'')
   +fld('색상',inp('noteInk',a?.ink??'#344b66','color'));
 }
-function showDiagram(select='axis'){
+function showDiagram(select='axis',kind){
  diagramWhich.innerHTML='<option value="axis">시간 눈금</option><option value="new">새 주석</option>'
   +(st.annotations||[]).map(a=>'<option value="'+a.id+'">'+esc(annotationLabel[a.kind]+' · '+(a.value||a.label||(a.at||a.a).time+' T'))+'</option>').join('');
- diagramWhich.value=select;showDiagramFields();if(!diagramDialog.open)diagramDialog.showModal();
+ diagramWhich.value=select;showDiagramFields(kind);if(!diagramDialog.open)diagramDialog.showModal();
 }
 $('#diagram-settings').onclick=()=>showDiagram();
+$('#add-gap-overlay').onclick=()=>showDiagram('new','gap');
 $('#diagram-close').onclick=()=>diagramDialog.close();
 diagramWhich.onchange=()=>showDiagramFields();
-diagramForm.addEventListener('change',e=>{if(e.target.dataset.opt==='annotationKind')showDiagramFields(e.target.value)});
+diagramForm.addEventListener('change',e=>{
+ if(e.target.dataset.opt==='annotationKind')showDiagramFields(e.target.value);
+ if(e.target.dataset.opt==='gapScope')$('#gap-row-field').hidden=e.target.value==='all';
+});
 $('#diagram-delete').onclick=()=>{
  const key=diagramWhich.value;
  if(key!=='new'&&key!=='axis'){change(()=>st.annotations=st.annotations.filter(a=>a.id!==key));showDiagram('new');}
@@ -1749,7 +1768,9 @@ diagramForm.onsubmit=e=>{
    if(!kind)throw Error('기준이 될 신호 행을 먼저 추가하세요.');
    const a={id:key==='new'?id():key,kind,ink:opt('noteInk')};
    const anchor=k=>({lane:opt(k+'Lane'),time:+opt(k+'Time'),offset:+opt(k+'Offset')});
-   if(kind==='band'){a.a=anchor('a');a.b=anchor('b');a.label=diagramForm.elements.caption.value;}
+   if(kind==='gap'){
+    a.scope=opt('gapScope');a.at={time:+opt('atTime'),...(a.scope==='row'?{lane:opt('atLane')}:{})};
+   }else if(kind==='band'){a.a=anchor('a');a.b=anchor('b');a.label=diagramForm.elements.caption.value;}
    else{
     a.at=anchor('at');
     if(kind==='text'){a.value=diagramForm.elements.caption.value;a.align=opt('align');}
