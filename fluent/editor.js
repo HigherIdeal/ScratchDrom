@@ -27,7 +27,7 @@ let cols=32, hover=null, previewProject=null;
 let popoutView=null;
 let st, history=[], future=[], tool=null, options=null, repeat=false, selected=null, range=null, gesture=null, arrowStart=null, clipboard=null, previewSVG=null;
 const snap=()=>+$('#snap').value, zoom=()=>+$('#zoom').value;
-const arrowTip='가까운 연결점이 표시됩니다. 시작과 끝을 차례로 클릭하세요. Esc로 취소합니다.';
+const arrowTip='가까운 연결점과 수평선에 붙습니다. 측정선은 수평·수직으로 놓이며, Alt를 누르면 방향 고정을 잠시 풉니다. Esc로 취소합니다.';
 const arrowFields=['style','heads','label','ink','lineStyle','order','magnet','bend','startLabel','endLabel'];
 const arrowOptions=o=>Object.fromEntries(arrowFields.map(k=>[k,o[k]]));
 const anchorKeys=['left','right','center','top','bottom'];
@@ -231,6 +231,9 @@ pop.oninput=e=>{
  if(['len','start','phase','duty','color','from','to','slew'].includes(k))v=+v;
  if(k==='phase'){e.target.removeAttribute('aria-invalid');e.target.setCustomValidity('');}
  if(k==='negative'||k==='differential')v=v==='true';
+ if(k==='style'&&v==='measure'&&options.style!=='measure'&&!options.id){
+  options.heads='both';pop.querySelector('[data-opt=heads]').value='both';
+ }
  if(k==='differential'&&v&&!options.differential){options.dash='c';options.edge=false;}
  if(k==='subEyeEnabled')options.subEye=v?{start:.25,end:.75,label:''}:null;
  else if(k==='subStart'||k==='subEnd'||k==='subLabel'){
@@ -620,7 +623,18 @@ function arrowPoint(e){
   }
  }
  candidates.sort((a,b)=>a[0]-b[0]+2*(Number(!!b[1].block)-Number(!!a[1].block)));
- return {...(candidates[0]?.[1]||pick),hints};
+ const target=candidates[0]?.[1]||pick;
+ if(!arrowStart||e.altKey)return {...target,hints};
+ const start=arrowStart, y=endpointY(start), dx=(p.rawTime-start.time)*zoom(), dy=p.rawY-y;
+ const axis=ScratchNotes.snapAxis(dx,dy,options.style==='measure');
+ if(axis==='x'&&(target.i!==start.i||target.offset!==start.offset||target.time===start.time)){
+  return {i:start.i,time:target.time===start.time?p.time:target.time,offset:start.offset,hints};
+ }
+ if(axis==='y'&&target.time!==start.time){
+  // The selected Y stays snapped when possible; its off-axis block attachment cannot.
+  return {i:target.i,time:start.time,offset:target.offset,hints};
+ }
+ return {...target,hints};
 }
 function bounds(p,q){const u=snap();const a=Math.min(p.time,q.time),b=Math.max(p.time,q.time)+u;return {a,b:Math.min(b,cols),c:Math.min(p.i,q.i),d:Math.max(p.i,q.i),anchor:p,step:u}}
 const getBlockLane=id=>st.lanes.find(l=>l.blocks.some(b=>b.id===id));

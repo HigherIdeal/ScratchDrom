@@ -8,7 +8,7 @@ globalThis.ScratchVisio=(()=>{
  const baseStyle=' LineStyle="0" FillStyle="0" TextStyle="0"';
  const xml=s=>String(s).replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]/g,'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c]));
  const f=n=>Number(n.toFixed(6));
- const cell=(n,v,u='')=>'<Cell N="'+n+'" V="'+xml(v)+'"'+(u?' U="'+u+'"':'')+'/>';
+ const cell=(n,v,u='',formula='')=>'<Cell N="'+n+'" V="'+xml(v)+'"'+(u?' U="'+u+'"':'')+(formula?' F="'+xml(formula)+'"':'')+'/>';
  const prop=(n,v)=>'<Row N="'+n+'">'+cell('Value',v,'STR')+'</Row>';
  const bbox=pts=>{
    let l=Infinity,t=Infinity,r=-Infinity,b=-Infinity;
@@ -128,7 +128,7 @@ globalThis.ScratchVisio=(()=>{
        const caption=lines.length?lines.map(t=>t.textContent==='\u00a0'?'':t.textContent).join('\n'):n.textContent;
        const b=n.getBBox(),t=m(),s=view.getComputedStyle(n),pad=Math.max(1,b.width*.15);
        put(key??Symbol('Text'),{text:n.hasAttribute('data-visio-empty')?'':caption,box:bbox([xy(t,b.x-pad,b.y),xy(t,b.x+b.width+pad,b.y+b.height)]),
-         ink:color(s.fill)||'#000000',font:parseFloat(s.fontSize),bold:+s.fontWeight>=600});
+         ink:color(s.fill)||'#000000',font:parseFloat(s.fontSize),bold:+s.fontWeight>=600,endpoint:n.hasAttribute('data-arrow-node')});
        return;
      }
      if(['path','rect','line','polyline','polygon'].includes(tag)){
@@ -155,7 +155,7 @@ globalThis.ScratchVisio=(()=>{
        const paint=(area,outline)=>{
          const points=pp.flatMap(poly=>crop(poly,clip,!!area)).filter(a=>a.length>=2);
          if(points.length)put(key??grid,{points,fill:area,ink:outline&&(/^#[a-f0-9]{6}$/i.test(border||'')?border:outline),
-           box:bbox(points.flat()),cut,width:parseFloat(s.strokeWidth)||1,dash:s.strokeDasharray==='none'?0:parseFloat(s.strokeDasharray)<=1.1?3:2});
+           box:bbox(points.flat()),cut,arrow:n.getAttribute('data-visio-arrow'),tick:n.hasAttribute('data-measure-tick'),width:parseFloat(s.strokeWidth)||1,dash:s.strokeDasharray==='none'?0:parseFloat(s.strokeDasharray)<=1.1?3:2});
        };
        // Clip fills and outlines separately: don't invent strokes on a tile's cut edge.
        if(fill)paint(fill,null);
@@ -238,10 +238,40 @@ globalThis.ScratchVisio=(()=>{
        return s+geometry(fills,true)+geometry(strokes,false)+textSections+blockData(model)+text;
      });
    }
+   function line(o,l,h,name){
+     const path=o.points[0], [x,y]=path[0], [r,b]=path.at(-1);
+     const dx=r-x,dy=y-b,len=Math.hypot(dx,dy);
+     if(len<1e-7)return leaf(o,l,h,name);
+     const c=dx/len,s=dy/len,visio=(n,v,formula)=>cell(n,V(v),'',formula);
+     const geom=path.map(([px,py],i)=>{
+       const k=((px-x)*c+(y-py)*s)/len, j=(-(px-x)*s+(y-py)*c)/len;
+       const fx=i===path.length-1?'Width':k?'Width*'+Number(k.toFixed(9)):'';
+       const fy=i>0&&i<path.length-1&&Math.abs(j)>1e-9?'Width*'+Number(j.toFixed(9)):'';
+       return '<Row IX="'+(i+1)+'" T="'+(i?'LineTo':'MoveTo')+'">'+visio('X',i===path.length-1?len:k*len,fx)+visio('Y',fy?j*len:0,fy)+'</Row>';
+     }).join('');
+     return shape('Shape',name,()=>visio('BeginX',x-l)+visio('BeginY',h-y)+visio('EndX',r-l)+visio('EndY',h-b)+
+       visio('PinX',x-l,'BeginX')+visio('PinY',h-y,'BeginY')+visio('Width',len,'SQRT((EndX-BeginX)^2+(EndY-BeginY)^2)')+
+       cell('Height',0)+cell('LocPinX',0)+cell('LocPinY',0)+cell('Angle',f(Math.atan2(dy,dx)),'RAD','ATAN2(EndY-BeginY,EndX-BeginX)')+
+       cell('LinePattern',o.dash||1)+cell('LineColor',o.ink)+cell('LineWeight',V(o.width),'PT')+cell('FillPattern',0)+
+       cell('BeginArrow',o.arrow?.[0]==='1'?13:0)+cell('EndArrow',o.arrow?.[1]==='1'?13:0)+
+       cell('BeginArrowSize',0)+cell('EndArrowSize',0)+
+       '<Section N="Geometry" IX="0">'+cell('NoFill',1)+geom+'</Section>');
+   }
    let content='';
    for(const [key,items] of out){
      const model=models.get(key),name=key.description||((model?.kind||'Arrow')+' '+key);
-     const caption=items.find(o=>o.text!=null),pieces=items.filter(o=>o.text==null);
+     const caption=items.find(o=>o.text!=null&&!o.endpoint),pieces=items.filter(o=>o.text==null);
+     const shaft=pieces.find(o=>o.arrow!=null&&o.ink);
+     if(shaft){
+       const extra=items.filter(o=>o.endpoint||o.tick&&o.ink);
+       if(!caption&&!extra.length){content+=line(shaft,0,height,name);continue;}
+       const box=bbox(items.flatMap(o=>[[o.box[0],o.box[1]],[o.box[2],o.box[3]]]));
+       const [textCells,textSections,text]=nativeText(caption,box,Infinity);
+       content+=shape('Group',name,()=>transform(box,0,height)+cell('SelectMode',1)+(caption?cell('IsTextEditTarget',1):'')+
+         textCells+textSections+text+'<Shapes>'+line(shaft,box[0],box[3],'Arrow shaft')+
+         extra.map(o=>o.endpoint?leaf(o,box[0],box[3],null,o):line(o,box[0],box[3],'Measure tick')).join('')+'</Shapes>');
+       continue;
+     }
      const isImplicit=name.startsWith('Unknown ')&&typeof key==='symbol';
      const geometry=model||isImplicit||typeof key!=='symbol'?blockShapes(pieces,model??{kind:isImplicit?'special':'arrow'}):pieces;
      if(caption&&geometry.length<=1){

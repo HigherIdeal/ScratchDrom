@@ -1,0 +1,78 @@
+'use strict';
+const fs=require('node:fs'), assert=require('node:assert/strict'),{JSDOM}=require('jsdom');
+const project={name:'Axis',cycles:8,arrows:[],lanes:['a','b'].map(id=>({id,name:id,gapAfterPt:10,
+ blocks:[{id:id+'s',kind:'signal',value:'1',phase:0,start:0,len:8}]}))};
+const html=fs.readFileSync(__dirname+'/ScratchDrom-Fluent-Prototype.html','utf8');
+const seed={format:'ScratchDrom',version:1,project};
+const w=new JSDOM(html.replace('</title>','</title><script type="application/json" id="starter-project">'+JSON.stringify(seed)+'</script>'),{
+ url:'https://example.test',runScripts:'dangerously',beforeParse(w){w.structuredClone=structuredClone;w.TextEncoder=TextEncoder;w.Blob=Blob;}
+}).window;
+const d=w.document,q=s=>d.querySelector(s), board=q('#board'), px=parseFloat(board.style.getPropertyValue('--major'));
+const input=(k,v)=>{
+ const node=q('[data-opt='+k+']');
+ node.value=v;node.dispatchEvent(new w.Event('input',{bubbles:true}));
+};
+const pointer=(type,x,y,altKey=false)=>q('[data-row-track="0"]').dispatchEvent(new w.MouseEvent(type,{bubbles:true,cancelable:true,clientX:x,clientY:y,altKey}));
+const pathOf=node=>node.querySelector('path[stroke]:not([stroke=transparent])').getAttribute('d');
+const shape=()=>[...d.querySelectorAll('#WaveDrom_Display_0 [data-kind=arrow]')].at(-1);
+function draw(style,{x,y,alt=false,free=false}){
+ q('[data-tool=arrow]').click();input('style',style);input('magnet',free?'free':'snap');
+ q('#place-mode').click();pointer('pointerdown',1.5*px,40);pointer('pointermove',x,y,alt);
+ const ghost=q('#notes [data-kind=arrow]:not([data-item])');
+ assert.ok(ghost);
+ pointer('pointerdown',x,y,alt);
+ return pathOf(shape()).match(/[+-]?\d+(?:\.\d+)?/g).map(Number);
+}
+try{
+ const slight=draw('straight',{x:3.25*px,y:48});
+ assert.equal(slight[1],slight[3]);
+ const diagonal=draw('straight',{x:3.25*px,y:71});assert.notEqual(diagonal[1],diagonal[3]);
+ const horizontal=draw('measure',{x:3.25*px,y:76});
+ assert.equal(horizontal[1],horizontal[3]);
+ assert.equal(shape().querySelectorAll('[data-arrowhead]').length,2);
+ const vertical=draw('measure',{x:1.56*px,y:82});
+ assert.equal(vertical[0],vertical[2]);
+ assert.equal(shape().querySelector('[data-arrow-caption]'),null);
+ const alt=draw('measure',{x:3.25*px,y:73,alt:true});
+ assert.notEqual(alt[0],alt[2]);assert.notEqual(alt[1],alt[3]);
+ const free=draw('straight',{x:3.25*px,y:48,free:true});assert.notEqual(free[1],free[3]);
+
+ // DOM-only transport check: substitute identity geometry, as all generated marks
+ // are in a common coordinate frame for this fixture. Windows CI uses Electron's real SVG DOM.
+ const proto=w.SVGElement.prototype,I={inverse(){return this;},multiply(){return this;}};
+ proto.getScreenCTM=()=>I;proto.getBBox=function(){return {x:+this.getAttribute('x')-6,y:+this.getAttribute('y')-6,width:12,height:12}};
+ w.DOMPoint=class {constructor(x,y){Object.assign(this,{x,y});}matrixTransform(){return this;}};
+ const css=(v,fallback)=>v?.startsWith('#')?'rgb('+v.slice(1).match(/../g).map(v=>parseInt(v,16)).join(', ')+')':v||fallback;
+ w.getComputedStyle=n=>({fill:css(n.getAttribute('fill'),'none'),stroke:css(n.getAttribute('stroke'),'none'),
+  strokeWidth:n.getAttribute('stroke-width')||1,strokeDasharray:n.getAttribute('stroke-dasharray')||'none',fontSize:'11',fontWeight:'400'});
+ const ns='http://www.w3.org/2000/svg',svg=d.createElementNS(ns,'svg');
+ svg.setAttribute('width',400);svg.setAttribute('height',400);
+ const styles=['straight','curve','curveEnd','curveStart','freeCurve','elbow','elbowStart','step','measure'];
+ const heads=['start','end','both','none'];
+ const state={lanes:[],arrows:styles.flatMap((style,i)=>heads.map((head,j)=>({id:style+'-'+head,
+   style,heads:head,lineStyle:i%2?'dotted':'dashed',a:{lane:0,time:j%2?3:1},b:{lane:style==='measure'&&j%2?0:1,time:j%2?1:3},
+   startLabel:'S',endLabel:'E',label:'Caption',bend:-.3})))};
+ w.ScratchNotes.draw(svg,state,{x:t=>t*40,y:l=>30+l*50,rowHeight:30},{preview:true,visio:true});
+ assert.equal(svg.querySelectorAll('[data-visio-arrow]').length,36);
+ assert.equal(svg.querySelectorAll('[data-arrowhead]').length,0);
+ const bytes=w.ScratchVisio.export(svg,state), matches=[...Buffer.from(bytes).toString('utf8').matchAll(/<\?xml[^<]+<PageContents[\s\S]+?<\/PageContents>/g)];
+ assert.equal(matches.length,1);
+ const page=new w.DOMParser().parseFromString(matches[0][0],'application/xml');
+ const cell=(n,key)=>n.querySelector(':scope > Cell[N="'+key+'"]');
+ for(const style of styles)for(const head of heads){
+  const group=page.querySelector('[NameU="Arrow '+style+'-'+head+'"]');
+  const shaft=group.querySelector('[NameU="Arrow shaft"]');
+  assert.equal(cell(shaft,'BeginArrow').getAttribute('V'),['start','both'].includes(head)?'13':'0');
+  assert.equal(cell(shaft,'EndArrow').getAttribute('V'),['end','both'].includes(head)?'13':'0');
+  assert.equal(cell(shaft,'EndArrowSize').getAttribute('V'),'0');
+  assert.equal(cell(shaft,'FillPattern').getAttribute('V'),'0');
+  assert.ok(cell(shaft,'BeginX')&&cell(shaft,'EndY'));
+  assert.deepEqual([...group.querySelectorAll('Text')].map(n=>n.textContent),['Caption','S','E']);
+  assert.equal(group.querySelectorAll('[NameU="Measure tick"]').length,style==='measure'?2:0);
+  for(const tick of group.querySelectorAll('[NameU="Measure tick"]')){
+   assert.equal(cell(tick,'LinePattern').getAttribute('V'),'1');
+   assert.equal(cell(tick,'EndArrow').getAttribute('V'),'0');
+  }
+ }
+ console.log('PASS: pointer axis snap, Alt/free bypass, measure orientation; nine styles × four native end choices, editable labels, and solid measure ticks.');
+}finally{w.close();}

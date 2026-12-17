@@ -28,6 +28,13 @@ globalThis.ScratchNotes = (() => {
     const dx=b[0]-a[0],dy=b[1]-a[1],len=Math.hypot(dx,dy)||1;
     return {center:[(a[0]+b[0])/2,(a[1]+b[1])/2],normal:[-dy/len,dx/len]};
   }
+  // A little pointer drift should not defeat a horizontal arrow. Cap the
+  // tolerance so even very long arrows can intentionally connect separate rows.
+  function snapAxis(dx,dy,measure){
+    const x=Math.abs(dx),y=Math.abs(dy);
+    if(measure)return x>=y?'x':'y';
+    return x>=5&&y<=Math.min(12,Math.max(4,x*.2))?'x':null;
+  }
   const defaultBend=-.45;
   function route(a, b, style, bend, rowHeight=30) {
     const [x, y] = a, [xx, yy] = b;
@@ -59,11 +66,11 @@ globalThis.ScratchNotes = (() => {
     };
   }
 
-  function arrowHead(group, tip, near, ink) {
+  function arrowHead(group, tip, near, ink, maxLength) {
     if (!near) return;
     const dx=tip[0]-near[0],dy=tip[1]-near[1],len=Math.hypot(dx,dy);
     if (!len) return;
-    const ux=dx/len, uy=dy/len, l=Math.min(8,len), w=3.9;
+    const ux=dx/len, uy=dy/len, l=Math.min(8,len,maxLength), w=3.9*l/8;
     const base=[tip[0]-ux*l,tip[1]-uy*l];
     const points=[tip,[base[0]-uy*w,base[1]+ux*w],[base[0]+uy*w,base[1]-ux*w]].map(move).join(' ');
     node(group,'path',{d:'M'+points+' Z',fill:ink,stroke:'none','data-arrowhead':'true','pointer-events':'none'});
@@ -231,20 +238,28 @@ globalThis.ScratchNotes = (() => {
       const textInk=ar.waveNodes||!ar.ink||ar.ink.toLowerCase()==='#0041c4'?'#000':ink;
       const r=route(a,b,ar.style,ar.bend,g.rowHeight);
       const dash=draft||ar.lineStyle==='dashed'||(!ar.lineStyle&&ar.style==='dashed')?'5 4':ar.lineStyle==='dotted'?'1 4':null;
-      path(group,r.d,border,dash,!opts.preview&&!draft).setAttribute('stroke-width','1');
-      if(ar.heads==='both'||ar.heads==='start')arrowHead(group,a,r.nearA,border);
-      if(ar.heads==='both'||ar.heads==='end'||ar.heads==null)arrowHead(group,b,r.nearB,border);
+      const shaft=path(group,r.d,border,dash,!opts.preview&&!draft);
+      shaft.setAttribute('stroke-width','1');
+      const begin=ar.heads==='both'||ar.heads==='start',end=ar.heads==='both'||ar.heads==='end'||ar.heads==null;
+      if(opts.visio){
+        // The Visio writer attaches editable line ends to the shaft, not separate triangles.
+        shaft.setAttribute('data-visio-arrow',String(+begin)+String(+end));
+      }else{
+        const maxLength=Math.hypot(b[0]-a[0],b[1]-a[1])*(begin&&end?.45:.8);
+        if(begin)arrowHead(group,a,r.nearA,border,maxLength);
+        if(end)arrowHead(group,b,r.nearB,border,maxLength);
+      }
       for(const [[x,y],name] of [[a,ar.startLabel],[b,ar.endLabel]]){
         if(!name)continue;
-        const key=JSON.stringify([x,y,name]);if(named.has(key))continue;named.add(key);
+        const key=JSON.stringify([x,y,name]);if(ar.waveNodes&&named.has(key))continue;if(ar.waveNodes)named.add(key);
         const attrs={'data-arrow-node':'','pointer-events':'none'};
         if(stock)stockLabel(group,x,y,name,attrs);
         else label(group,x,y+3,name,textInk,{...attrs,style:'font-size:11px',stroke:'#fff','stroke-width':3,'paint-order':'stroke'});
       }
-      const measure=ar.style==='measure',caption=ar.label||(measure?Number(Math.abs(ar.b.time-ar.a.time).toFixed(6))+' T':'');
+      const measure=ar.style==='measure',caption=ar.label||(measure&&ar.b.time!==ar.a.time?Number(Math.abs(ar.b.time-ar.a.time).toFixed(6))+' T':'');
       if(measure){
         const dx=b[0]-a[0],dy=b[1]-a[1],len=Math.hypot(dx,dy),tx=-dy/len*5,ty=dx/len*5;
-        for(const [x,y] of [a,b])node(group,'path',{d:`M${x-tx} ${y-ty}L${x+tx} ${y+ty}`,stroke:border,'stroke-width':1.25,'data-measure-tick':'','pointer-events':'none'});
+        for(const [x,y] of [a,b])node(group,'path',{d:`M${x-tx} ${y-ty}L${x+tx} ${y+ty}`,fill:'none',stroke:border,'stroke-width':1,'data-measure-tick':'','pointer-events':'none'});
       }
       if(caption||(!opts.preview&&!draft)||opts.visio){
         const [x,cy]=r.label;
@@ -270,5 +285,5 @@ globalThis.ScratchNotes = (() => {
     const {center,normal}=curveFrame(xy(ar.a,g),xy(ar.b,g));
     return ((x-center[0])*normal[0]+(y-center[1])*normal[1])/g.rowHeight;
   }
-  return {draw,drawAxis,xy,curveHandle,bendAt,lines,multiline};
+  return {draw,drawAxis,xy,curveHandle,bendAt,lines,multiline,snapAxis};
 })();

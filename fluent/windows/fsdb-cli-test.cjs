@@ -65,7 +65,32 @@ const portable=process.argv[4]==='--portable';
    assert.match(shape,/<Cell N="X" V="0\.03125"\/>/);
   }
   await call(['export','--project','WaveDrom.json','--out','wave.vsdx']);
-  assert.equal((await fs.readFile(path.join(cwd,'wave.vsdx'))).subarray(0,2).toString(),'PK');
+  const waveVisio=await fs.readFile(path.join(cwd,'wave.vsdx'));
+  assert.equal(waveVisio.subarray(0,2).toString(),'PK');
+  assert.match(waveVisio.toString('utf8'),/<Cell N="EndArrow" V="13"\/>/);
+  const placement={format:'ScratchDrom',version:1,project:{name:'Measure',cycles:4,
+   lanes:['a','b'].map(id=>({id,name:id,blocks:[{id:id+'1',kind:'signal',value:'1',start:0,len:4,phase:0}]})),
+   arrows:[{id:'time',a:{lane:'a',time:1},b:{lane:'a',time:3},style:'measure',lineStyle:'dashed',heads:'both',
+    label:'2 T',startLabel:'START',endLabel:'END'},
+   {id:'vertical',a:{lane:'a',time:3},b:{lane:'b',time:3},style:'measure',heads:'both',label:''}]}};
+  await fs.writeFile(path.join(cwd,'Measure.json'),JSON.stringify(placement));
+  await call(['export','--project','Measure.json','--out','measure.vsdx']);
+  const measure=(await fs.readFile(path.join(cwd,'measure.vsdx'))).toString('utf8');
+  const shafts=[...measure.matchAll(/NameU="Arrow shaft"[^]*?<\/Shape>/g)].map(a=>a[0]);
+  assert.equal(shafts.length,2);
+  for(const line of shafts){
+   assert.match(line,/<Cell N="BeginArrow" V="13"\/>/);
+   assert.match(line,/<Cell N="EndArrow" V="13"\/>/);
+   assert.match(line,/<Cell N="FillPattern" V="0"\/>/);
+   assert.match(line,/F="ATAN2\(EndY-BeginY,EndX-BeginX\)"/);
+  }
+  assert.match(shafts[0],/<Cell N="LinePattern" V="2"\/>/);
+  const c=(line,key)=>line.match(new RegExp('N="'+key+'" V="([^"]+)'))[1];
+  assert.equal(c(shafts[0],'BeginY'),c(shafts[0],'EndY'));
+  assert.equal(c(shafts[1],'BeginX'),c(shafts[1],'EndX'));
+  assert.equal((measure.match(/NameU="Measure tick"/g)||[]).length,4);
+  assert.match(measure,/<Text>[^<]*<cp IX="0"\/><pp IX="0"\/>START<\/Text>/);
+  assert.match(measure,/<Text>[^<]*<cp IX="0"\/><pp IX="0"\/>END<\/Text>/);
   console.log('PASS: packaged FSDB → editable project → SVG, Unicode paths and no overwrite');
  }finally{await fs.rm(cwd,{recursive:true,force:true,maxRetries:3});}
 })().catch(e=>{console.error(e);process.exitCode=1;});
