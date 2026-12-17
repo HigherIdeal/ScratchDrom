@@ -4,8 +4,10 @@ const project={name:'Axis',cycles:8,arrows:[],lanes:['a','b'].map(id=>({id,name:
  blocks:[{id:id+'s',kind:'signal',value:'1',phase:0,start:0,len:8}]}))};
 const html=fs.readFileSync(__dirname+'/ScratchDrom-Fluent-Prototype.html','utf8');
 const seed={format:'ScratchDrom',version:1,project};
+const files=[];
 const w=new JSDOM(html.replace('</title>','</title><script type="application/json" id="starter-project">'+JSON.stringify(seed)+'</script>'),{
- url:'https://example.test',runScripts:'dangerously',beforeParse(w){w.structuredClone=structuredClone;w.TextEncoder=TextEncoder;w.Blob=Blob;}
+ url:'https://example.test',runScripts:'dangerously',beforeParse(w){w.structuredClone=structuredClone;w.TextEncoder=TextEncoder;w.Blob=Blob;
+  w.URL.createObjectURL=b=>{files.push(b);return 'blob:ok';};w.URL.revokeObjectURL=()=>{};w.HTMLAnchorElement.prototype.click=()=>{};}
 }).window;
 const d=w.document,q=s=>d.querySelector(s), board=q('#board'), px=parseFloat(board.style.getPropertyValue('--major'));
 const input=(k,v)=>{
@@ -15,6 +17,7 @@ const input=(k,v)=>{
 const pointer=(type,x,y,altKey=false)=>q('[data-row-track="0"]').dispatchEvent(new w.MouseEvent(type,{bubbles:true,cancelable:true,clientX:x,clientY:y,altKey}));
 const pathOf=node=>node.querySelector('path[stroke]:not([stroke=transparent])').getAttribute('d');
 const shape=()=>[...d.querySelectorAll('#WaveDrom_Display_0 [data-kind=arrow]')].at(-1);
+const send=(target,type,x,y,altKey=false)=>target.dispatchEvent(new w.MouseEvent(type,{bubbles:true,cancelable:true,clientX:x,clientY:y,altKey}));
 function draw(style,{x,y,alt=false,free=false}){
  q('[data-tool=arrow]').click();input('style',style);input('magnet',free?'free':'snap');
  q('#place-mode').click();pointer('pointerdown',1.5*px,40);pointer('pointermove',x,y,alt);
@@ -23,7 +26,7 @@ function draw(style,{x,y,alt=false,free=false}){
  pointer('pointerdown',x,y,alt);
  return pathOf(shape()).match(/[+-]?\d+(?:\.\d+)?/g).map(Number);
 }
-try{
+(async()=>{try{
  const slight=draw('straight',{x:3.25*px,y:48});
  assert.equal(slight[1],slight[3]);
  const diagonal=draw('straight',{x:3.25*px,y:71});assert.notEqual(diagonal[1],diagonal[3]);
@@ -33,6 +36,38 @@ try{
  const vertical=draw('measure',{x:1.56*px,y:82});
  assert.equal(vertical[0],vertical[2]);
  assert.equal(shape().querySelector('[data-arrow-caption]'),null);
+ // Select a measured arrow, then drag the white label without moving the line.
+ const measured=[...d.querySelectorAll('#notes [data-kind=arrow]')][2];
+ const rect=measured.querySelector('[data-measure-label-bg]');
+ assert.equal(rect.getAttribute('fill'),'#ffffff');
+ const center=n=>[+n.getAttribute('x')+(+n.getAttribute('width'))/2,+n.getAttribute('y')+(+n.getAttribute('height'))/2];
+ const [cx,cy]=center(rect),coords=pathOf(measured).match(/[+-]?\d+(?:\.\d+)?/g).map(Number);
+ assert.deepEqual([cx,cy],[(coords[0]+coords[2])/2,(coords[1]+coords[3])/2]);
+ const id=measured.dataset.item, byId=()=>q('#notes [data-kind=arrow][data-item="'+id+'"]');
+ send(rect,'pointerdown',cx,cy);send(board,'pointermove',cx+px/2,cy-12);send(board,'pointerup',cx+px/2,cy-12);
+ let box=byId().querySelector('[data-measure-label-bg]');
+ assert.ok(Math.abs(center(box)[0]-cx-px/2)<.01);
+ assert.ok(Math.abs(center(box)[1]-cy+12)<.01);
+ assert.equal(pathOf(byId()),pathOf(measured));
+ q('#save').click();const saved=await files.at(-1).text();
+ const restored=new JSDOM(html.replace('</title>','</title><script type="application/json" id="starter-project">'+saved+'</script>'),{url:'https://test.invalid',runScripts:'dangerously',beforeParse(w){w.structuredClone=structuredClone;}}).window;
+ try{assert.deepEqual(center(restored.document.querySelector('#notes [data-item="'+id+'"] [data-measure-label-bg]')),center(box));}finally{restored.close();}
+ // Pull only the end grip; use Alt to drop freely, leaving the start untouched.
+ let grip=q('[data-arrow-end=b]');assert.ok(grip);
+ send(grip,'pointerdown',+grip.getAttribute('cx'),+grip.getAttribute('cy'));send(board,'pointermove',4*px,64,true);send(board,'pointerup',4*px,64,true);
+ const resized=pathOf(byId()).match(/[+-]?\d+(?:\.\d+)?/g).map(Number);
+ assert.deepEqual(resized.slice(0,2),coords.slice(0,2));
+ assert.equal(resized[2],4*px);assert.notEqual(resized[3],coords[3]);
+ q('#undo').click();assert.equal(pathOf(byId()),pathOf(measured));
+ q('#redo').click();assert.equal(pathOf(byId()).match(/[+-]?\d+(?:\.\d+)?/g).map(Number)[2],4*px);
+ // Reattach a regular arrow tip to an actual block anchor.
+ const regular=q('#notes [data-kind=arrow]');
+ send(regular.querySelector('path'), 'pointerdown',2*px,40);send(board,'pointerup',2*px,40);
+ grip=q('[data-arrow-end=b]');
+ send(grip,'pointerdown',+grip.getAttribute('cx'),+grip.getAttribute('cy'));
+ const r=+q('#notes [data-arrow-end=a]').getAttribute('cy');
+ send(board,'pointermove',0,r);send(board,'pointerup',0,r);
+ assert.equal(q('[data-arrow-end=b]').getAttribute('data-attached'),'true');
  const alt=draw('measure',{x:3.25*px,y:73,alt:true});
  assert.notEqual(alt[0],alt[2]);assert.notEqual(alt[1],alt[3]);
  const free=draw('straight',{x:3.25*px,y:48,free:true});assert.notEqual(free[1],free[3]);
@@ -67,12 +102,13 @@ try{
   assert.equal(cell(shaft,'EndArrowSize').getAttribute('V'),'0');
   assert.equal(cell(shaft,'FillPattern').getAttribute('V'),'0');
   assert.ok(cell(shaft,'BeginX')&&cell(shaft,'EndY'));
-  assert.deepEqual([...group.querySelectorAll('Text')].map(n=>n.textContent),['Caption','S','E']);
+  assert.deepEqual([...group.querySelectorAll('Text')].map(n=>n.textContent).sort(),['Caption','E','S']);
+  if(style==='measure')assert.equal(cell(group.querySelector('[NameU="Measure label"]'),'FillForegnd').getAttribute('V'),'#ffffff');
   assert.equal(group.querySelectorAll('[NameU="Measure tick"]').length,style==='measure'?2:0);
   for(const tick of group.querySelectorAll('[NameU="Measure tick"]')){
    assert.equal(cell(tick,'LinePattern').getAttribute('V'),'1');
    assert.equal(cell(tick,'EndArrow').getAttribute('V'),'0');
   }
  }
- console.log('PASS: pointer axis snap, Alt/free bypass, measure orientation; nine styles × four native end choices, editable labels, and solid measure ticks.');
-}finally{w.close();}
+ console.log('PASS: label drag/reopen, tip resize/relink/undo, pointer axis snap and Alt/free bypass; nine styles × four native end choices, editable labels, and solid measure ticks.');
+}finally{w.close();}})().catch(e=>{console.error(e);process.exitCode=1;});

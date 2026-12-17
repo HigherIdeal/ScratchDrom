@@ -24,6 +24,11 @@ globalThis.ScratchNotes = (() => {
 
   const yAt=(lane,offset,g)=>g.y(lane)+(g.offsetY?g.offsetY(offset||0,lane):(offset||0)*(g.rowHeight||30));
   const xy=(p,g)=>[g.x(p.time),yAt(p.lane,p.offset,g)];
+  const arrowXY=(ar,p,g)=>xy(ar.waveNodes?{...p,time:p.time+.15}:p,g);
+  function measureLabel(ar,g){
+    const a=arrowXY(ar,ar.a,g),b=arrowXY(ar,ar.b,g),o=ar.labelOffset;
+    return [(a[0]+b[0])/2+g.x(o?.t||0)-g.x(0),(a[1]+b[1])/2+(o?.y||0)*(g.labelHeight||g.rowHeight)];
+  }
   function curveFrame(a,b){
     const dx=b[0]-a[0],dy=b[1]-a[1],len=Math.hypot(dx,dy)||1;
     return {center:[(a[0]+b[0])/2,(a[1]+b[1])/2],normal:[-dy/len,dx/len]};
@@ -227,8 +232,7 @@ globalThis.ScratchNotes = (() => {
     const named=new Set();
     const add=(ar,draft) => {
       if(!ar?.a||!ar?.b)return;
-      const coords=p=>xy(ar.waveNodes?{...p,time:p.time+.15}:p,g);
-      const a=coords(ar.a),b=coords(ar.b);
+      const a=arrowXY(ar,ar.a,g),b=arrowXY(ar,ar.b,g);
       if(!finite(...a,...b)||move(a)===move(b))return;
       const selected=ar.id!=null&&ar.id===opts.selected;
       const ink=selected||draft?'#1768ce':(/^#[0-9a-f]{6}$/i.test(ar.ink||'')?ar.ink:ar.heads==='none'?'#0000ff':'#0041c4');
@@ -261,10 +265,25 @@ globalThis.ScratchNotes = (() => {
         const dx=b[0]-a[0],dy=b[1]-a[1],len=Math.hypot(dx,dy),tx=-dy/len*5,ty=dx/len*5;
         for(const [x,y] of [a,b])node(group,'path',{d:`M${x-tx} ${y-ty}L${x+tx} ${y+ty}`,fill:'none',stroke:border,'stroke-width':1,'data-measure-tick':'','pointer-events':'none'});
       }
+      if(measure){
+        if(!caption&&(opts.preview||draft))return;
+        const [x,y]=measureLabel(ar,g),content=caption||'Aa',size=opts.preview?11:13,step=size*1.2,rows=lines(content);
+        const attrs=opts.preview?{}:{'data-arrow-label-drag':'','data-inline':'label'};
+        const text=label(group,x,y,content,'#000000',{...attrs,'data-arrow-caption':'','data-empty':caption?undefined:'arrow',
+          style:'font-size:'+size+'px;dominant-baseline:central'});
+        multiline(text,content,x,y,step);
+        const taller=rows.length*step;
+        let box;try{box=text.getBBox?.()}catch{}
+        const width=Math.max(box?.width||0,Math.max(...rows.map(row=>[...row].reduce((n,c)=>n+(c.codePointAt(0)>127?1:.57),0)))*size);
+        const backing=node(group,'rect',{...attrs,'data-measure-label-bg':'','data-empty':caption?undefined:'arrow',
+          x:x-width/2-4,y:y-taller/2-2,width:width+8,height:taller+4,fill:'#ffffff','pointer-events':opts.preview?'none':'all'});
+        group.insertBefore(backing,text);
+        return;
+      }
       if(caption||(!opts.preview&&!draft)||opts.visio){
         const [x,cy]=r.label;
         if(stock&&caption){stockLabel(group,x,cy,caption,{'data-arrow-caption':''});return;}
-        const y=cy-(measure?9:6),step=opts.preview?12:15;
+        const y=cy-6,step=opts.preview?12:15;
         const text=label(group,x,y,String(caption||'Aa'),textInk,{
         ...(opts.preview?{style:'font-size:11px'}:null),'data-arrow-caption':'',
         'data-inline':opts.preview?undefined:'label','data-empty':caption?undefined:'arrow','data-visio-empty':!caption&&opts.visio?'':undefined,
@@ -285,5 +304,5 @@ globalThis.ScratchNotes = (() => {
     const {center,normal}=curveFrame(xy(ar.a,g),xy(ar.b,g));
     return ((x-center[0])*normal[0]+(y-center[1])*normal[1])/g.rowHeight;
   }
-  return {draw,drawAxis,xy,curveHandle,bendAt,lines,multiline,snapAxis};
+  return {draw,drawAxis,xy,curveHandle,bendAt,lines,multiline,snapAxis,arrowXY,measureLabel};
 })();

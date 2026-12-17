@@ -22,7 +22,7 @@ const blockOptions={
   signal:{value:'1',slew:0},bus:{value:'',color:5,fill:null,eye:false,subEye:null},special:{value:'x',zStyle:'slope',gapScope:undefined},
   text:{value:'',ink:'#263141',fill:null},pwl:{from:0,to:1,ink:'#634caa',points:null}
 };
-const arrowDefaults={style:'curve',heads:'end',label:'',startLabel:'',endLabel:'',ink:'#0041c4',lineStyle:'solid',order:'front',magnet:'snap',bend:-.45};
+const arrowDefaults={style:'curve',heads:'end',label:'',startLabel:'',endLabel:'',ink:'#0041c4',lineStyle:'solid',order:'front',magnet:'snap',bend:-.45,labelOffset:null};
 const annotationFields=['kind','a','b','at','scope','label','value','align','fill','ink','border'];
 const example={protocol:1,name:'Fast clock + delayed DQ',end:4,marks:{READ:1},ops:[
   {op:'row.put',id:'ck',name:'CLK'},{op:'row.put',id:'fast',name:'CLK ×8'},{op:'row.put',id:'dq',name:'DQ'},

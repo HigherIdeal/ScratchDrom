@@ -406,7 +406,7 @@ function makeLayout(){
  for(const a of st.arrows){
   const ya=yById.get(a.a.lane)+(a.a.offset||0)*R,yb=yById.get(a.b.lane)+(a.b.offset||0)*R;
   const center=['curve','curveEnd','curveStart','freeCurve'].includes(a.style)?ScratchNotes.curveHandle(a,geo)[1]:(ya+yb)/2-(ya===yb&&['step','elbow'].includes(a.style)?16:0);
-  const label=(a.label||a.style==='measure')?center-20-(a.label?.split(/\r\n?|\n/).length-1||0)*7.5:center;
+  const label=a.style==='measure'?ScratchNotes.measureLabel(a,geo)[1]-3-((a.label?.split(/\r\n?|\n/).length||1)*8):a.label?center-20-(a.label.split(/\r\n?|\n/).length-1)*7.5:center;
   min=Math.min(min,ya-1,yb-1,label);
  }
  contentTop=min<0?Math.ceil(4-min):0;
@@ -512,11 +512,12 @@ function drawOverlay(draft=gesture?.destination?.arrow&&!gesture.inTrash?gesture
  const n=$('#notes'),back=$('#notes-back');if(!n||!back)return;
  syncTopBand();
  board.classList.toggle('arrow-mode',tool==='arrow'&&!options?.id);
- const geo=noteGeo(),replace=gesture?.type==='bend'?gesture.draft:null;
+ const geo=noteGeo(),replace=['bend','arrow-tip','arrow-label'].includes(gesture?.type)?gesture.draft:null;
  n.replaceChildren();back.replaceChildren();
  ScratchNotes.draw(back,st,geo,{layer:'back',replace});
  ScratchNotes.draw(n,st,geo,{layer:'front',replace,draft});
  for(const layer of [n,back])for(const part of layer.querySelectorAll('[data-kind="arrow"] [stroke], [data-kind="arrow"] [fill]')){
+  if(part.hasAttribute('data-measure-label-bg')||part.hasAttribute('data-arrow-label-drag'))continue;
   for(const attr of ['stroke','fill']){
    const color=part.getAttribute(attr);
    if(/^#[0-9a-f]{6}$/i.test(color)&&(attr!=='stroke'||!part.matches('text[paint-order]')))part.style.setProperty('--dark-arrow-'+attr,'color-mix(in srgb,'+color+' 50%,#d2e4fa)');
@@ -528,7 +529,7 @@ function drawOverlay(draft=gesture?.destination?.arrow&&!gesture.inTrash?gesture
   e.setAttribute('cx',cx);e.setAttribute('cy',cy);e.setAttribute('r',r);e.setAttribute('class',cls);n.append(e);
  }
  if(arrowStart)dot(arrowStart,3.5,'anchor-active');
- if(arrowHover&&tool==='arrow'){
+ if(arrowHover&&(tool==='arrow'||gesture?.type==='arrow-tip')){
   for(const p of arrowHover.hints||[])dot(p,3,'anchor-hint');
   dot(arrowHover,4,'anchor-active');
  }
@@ -537,7 +538,7 @@ function drawOverlay(draft=gesture?.destination?.arrow&&!gesture.inTrash?gesture
 function paintSelection(){
  const n=$('#notes'),sel=$('#selection');if(!n||!sel)return;
  for(const g of board.querySelectorAll('[data-annotations] > [data-item]'))g.toggleAttribute('data-selected',g.dataset.item===selected);
- for(const grip of n.querySelectorAll('.note-grip,.bend-grip'))grip.remove();
+ for(const grip of n.querySelectorAll('.note-grip,.bend-grip,.arrow-tip'))grip.remove();
  const item=getItem(selected);
  if(item&&isOverlay(item)){
   const i=st.lanes.indexOf(getBlockLane(item.id)),y=layout[i].center+(item.offset||0)*R;
@@ -549,6 +550,13 @@ function paintSelection(){
    for(const [k,v] of Object.entries({x1:x+(left?-2:2),x2:x+(left?-2:2),y1:y-4,y2:y+4,'pointer-events':'none'}))mark.setAttribute(k,v);
    grip.append(r,mark);n.append(grip);
   }
+ }
+ if(item?.a)for(const key of ['a','b']){
+  const ar=gesture?.draft||item,[x,y]=ScratchNotes.arrowXY(ar,ar[key],noteGeo());
+  const attached=!!ar[key].block,title=(key==='a'?'시작점':'끝점')+(attached?' · 블록에 연결됨':' · 끌어서 이동');
+  const h=document.createElementNS(NS,'circle');
+  for(const [k,v] of Object.entries({cx:x,cy:y,r:5,class:'arrow-tip','data-arrow-end':key,'data-item':item.id,'data-attached':attached,'aria-label':title}))h.setAttribute(k,v);
+  const tip=document.createElementNS(NS,'title');tip.textContent=title;h.append(tip);n.append(h);
  }
  if(item?.a&&item.style==='freeCurve'){
   const [x,y]=ScratchNotes.curveHandle(gesture?.draft||item,noteGeo());
@@ -602,12 +610,14 @@ function syncAnchors(project=st){
   else{delete p.block;delete p.anchor;}
  }
 }
-function arrowPoint(e){
+function arrowPoint(e,start=arrowStart,prefs=options,shift=0,relink=false){
  const p=point(e,false,true);if(!p)return null;
+ if(shift){p.rawTime=Math.max(0,p.rawTime-shift);p.time=limit(Math.round(p.rawTime/snap())*snap(),0,cols);}
+
  const q=positionOnLane(p.rawY);
  if(Math.abs(q.offset)>3)return null;
  const pick={...p,...q};
- if(options?.magnet==='free')return {...pick,time:+p.rawTime.toFixed(4)};
+ if(prefs?.magnet==='free'||relink&&e.altKey)return {...pick,time:+p.rawTime.toFixed(4)};
  const hints=[], candidates=[];
  const push=(a,showAll=false)=>{
   const dx=(a.time-p.rawTime)*zoom(),dy=endpointY(a)-p.rawY,d=Math.hypot(dx,dy);
@@ -624,9 +634,9 @@ function arrowPoint(e){
  }
  candidates.sort((a,b)=>a[0]-b[0]+2*(Number(!!b[1].block)-Number(!!a[1].block)));
  const target=candidates[0]?.[1]||pick;
- if(!arrowStart||e.altKey)return {...target,hints};
- const start=arrowStart, y=endpointY(start), dx=(p.rawTime-start.time)*zoom(), dy=p.rawY-y;
- const axis=ScratchNotes.snapAxis(dx,dy,options.style==='measure');
+ if(!start||e.altKey||relink&&target.block&&prefs.style!=='measure')return {...target,hints};
+ const y=endpointY(start), dx=(p.rawTime-start.time)*zoom(), dy=p.rawY-y;
+ const axis=ScratchNotes.snapAxis(dx,dy,prefs.style==='measure');
  if(axis==='x'&&(target.i!==start.i||target.offset!==start.offset||target.time===start.time)){
   return {i:start.i,time:target.time===start.time?p.time:target.time,offset:start.offset,hints};
  }
@@ -812,7 +822,11 @@ board.addEventListener('pointerdown',e=>{
  if(item&&(!(gapOverlay(options)&&!options.id))&&(edge||!tool||(!options?.id&&!['arrow','text','pwl'].includes(tool)))){
   e.preventDefault();board.focus({preventScroll:true});if(tool)close(tool==='arrow');selected=item.id;range=null;
   const p=point(e,true),l=item.a?null:getBlockLane(item.id);
-  gesture=l&&edge?{type:'resize',i:st.lanes.indexOf(l),x:pointerX(e),edge,item,l}:{type:'move',p,x:e.clientX,y:e.clientY,item,l};
+  const tip=e.target.closest('[data-arrow-end]')?.dataset.arrowEnd;
+  if(item.a&&(tip||e.target.closest('[data-arrow-label-drag]'))){
+   gesture={type:tip?'arrow-tip':'arrow-label',key:tip,p,item,x:e.clientX,y:e.clientY,id:e.pointerId};
+   // Do not capture here: a stationary double click still edits the label.
+  }else gesture=l&&edge?{type:'resize',i:st.lanes.indexOf(l),x:pointerX(e),edge,item,l}:{type:'move',p,x:e.clientX,y:e.clientY,item,l};
   board.querySelectorAll('.block').forEach(el=>el.setAttribute('aria-pressed',el.dataset.item===selected));paintSelection();drawPlacement();return
  }
  const p=placementPoint(e);if(!p)return;
@@ -841,6 +855,21 @@ function bendDraft(item,e){
  const bend=+limit(ScratchNotes.bendAt(item,noteGeo(),p.rawTime*zoom(),p.rawY),-3,3).toFixed(3);
  return {...item,bend};
 }
+function arrowEditDraft(g,e){
+ if(Math.hypot(e.clientX-g.x,e.clientY-g.y)<4&&!g.active)return null;
+ g.active=true;
+ const ar=g.item;
+ if(g.type==='arrow-label'){
+  const p=point(e,true);if(!p)return null;
+  const old=ar.labelOffset;
+  return {...ar,labelOffset:{t:+limit((old?.t||0)+p.rawTime-g.p.rawTime,-MAX_T,MAX_T).toFixed(4),
+   y:+limit((old?.y||0)+(p.rawY-g.p.rawY)/R,-MAX_ROWS*4,MAX_ROWS*4).toFixed(4)}};
+ }
+ const other=ar[g.key==='a'?'b':'a'],o={...other,i:st.lanes.findIndex(l=>l.id===other.lane)};
+ const p=arrowHover=arrowPoint(e,o,ar,ar.waveNodes?.15:0,true);
+ if(!p||p.time===o.time&&Math.abs(endpointY(p)-endpointY(o))<1e-6)return null;
+ return {...ar,[g.key]:arrowEndpoint(p)};
+}
 window.addEventListener('pointermove',e=>{
  if(rowDrag){
   const d=rowDrag;
@@ -854,6 +883,7 @@ window.addEventListener('pointermove',e=>{
   return;
  }
  if(gesture?.type==='bend'){gesture.draft=bendDraft(gesture.item,e);drawOverlay();return}
+ if(['arrow-tip','arrow-label'].includes(gesture?.type)){if(gesture.id===e.pointerId){gesture.draft=arrowEditDraft(gesture,e);drawOverlay();}return;}
  if(gesture?.type==='palette'){paletteDrag(gesture,e);return}
  if(gesture?.type==='move'){if(updateMove(gesture,e)){drawPlacement();if(gesture.item.a)drawOverlay()}return}
  if(gesture?.type==='resize'){gesture.draft=resizeDraft(gesture,e);drawPlacement();return}
@@ -882,6 +912,15 @@ window.addEventListener('pointerup',e=>{
   return;
  }
  const g=gesture;
+ if(['arrow-tip','arrow-label'].includes(g?.type)){
+  if(e.pointerId!==g.id)return;
+  const patch=arrowEditDraft(g,e),key=g.key||'labelOffset';
+  gesture=arrowHover=null;
+  if(patch&&JSON.stringify(g.item[key])!==JSON.stringify(patch[key])){
+   change(()=>{g.item[key]=patch[key];if(g.key)st.cycles=Math.max(st.cycles,Math.ceil(patch[key].time));});
+  }else if(g.active)drawOverlay();
+  return;
+ }
  if(g?.type==='palette'){
   const dragged=paletteDrag(g,e);gesture=null;
   if(dragged){
@@ -926,13 +965,13 @@ window.addEventListener('pointerup',e=>{
   }
  });
 });
-window.addEventListener('pointercancel',e=>{if(rowDrag){if(e.pointerId===rowDrag.id)clearRowDrag();return}if(gesture?.type==='range')range=gesture.prior;gesture=null;hover=null;hideDrag();drawOverlay();drawPlacement()});
+window.addEventListener('pointercancel',e=>{if(rowDrag){if(e.pointerId===rowDrag.id)clearRowDrag();return}if(gesture?.type==='range')range=gesture.prior;gesture=null;hover=arrowHover=null;hideDrag();drawOverlay();drawPlacement()});
 let inlineInput=null, commitInline=null, inlineComposing=false;
 function beginInline(target,item){
  const field=item.a?'label':'value', original=item[field]||'';
  editInPlace(target,original,item.a?'화살표 라벨':item.kind==='bus'?'데이터 값':'텍스트',120,value=>{
   if(getItem(item.id)===item){change(()=>item[field]=value);status('텍스트 변경 완료');}
- },{selected:item.id,placeholder:item.a&&item.style==='measure'&&!original?target.textContent:''});
+ },{selected:item.id,placeholder:item.a&&item.style==='measure'&&!original?(target.closest('[data-kind=arrow]')?.querySelector('[data-arrow-caption]')?.textContent||target.textContent):''});
 }
 function editInPlace(target,original,label,maxLength,apply,{selected:itemId=null,placeholder=''}={}){
  close(false);gesture=null;selected=itemId;range=null;paintSelection();
@@ -981,7 +1020,7 @@ board.ondblclick=e=>{
  const diff=e.target.closest('[data-diff-side]');
  if(diff){e.preventDefault();editDifferential(diff);return}
  const k=e.target.closest('[data-item]'), item=getItem(k?.dataset.item);
- if(!item||e.target.closest('[data-edge]'))return;
+ if(!item||e.target.closest('[data-edge],[data-arrow-end]'))return;
  if(e.target.closest('[data-inline]')){e.preventDefault();beginInline(e.target.closest('[data-inline]'),item);return}
  selected=item.id;range=null;showTool(item.a?'arrow':item.kind,item);paintSelection();
 };
@@ -1486,6 +1525,7 @@ function readProject(raw,title,warnings){
   register(a.id);assert(['straight','curve','curveEnd','curveStart','freeCurve','elbow','elbowStart','step','dashed','measure'].includes(a.style)&&['start','end','both','none'].includes(a.heads)&&typeof a.label==='string'&&a.label.length<=120
    &&(a.ink==null||hexColor(a.ink))&&(a.order==null||['back','front'].includes(a.order))
    &&(a.lineStyle==null||['solid','dashed','dotted'].includes(a.lineStyle))&&(a.magnet==null||['snap','free'].includes(a.magnet))
+   &&(a.labelOffset==null||n(a.labelOffset.t,-MAX_T,MAX_T)&&n(a.labelOffset.y,-MAX_ROWS*4,MAX_ROWS*4))
    &&(a.bend==null||n(a.bend,-3,3))&&(a.waveNodes==null||typeof a.waveNodes==='boolean')
    &&[a.startLabel,a.endLabel].every(v=>v==null||typeof v==='string'&&v.length<=24),'화살표 모양 또는 라벨이 올바르지 않습니다.');
   if(a.style==='curve'&&a.bend!=null&&a.bend!==-.45)a.style='freeCurve';

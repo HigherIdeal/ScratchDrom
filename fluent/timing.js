@@ -673,7 +673,7 @@
       const rowY=i=>layout.yByIndex[i];
       const laneIndex=new Map(lanes.map((l,i)=>[String(l.id),i]));
       const indexOf=id=>laneIndex.get(String(id))??(Number.isInteger(id)?id:-1);
-      const geo={x:t=>num(t,NaN)*T,y:id=>rowY(indexOf(id)),rowHeight:layout.pitch,
+      const geo={x:t=>num(t,NaN)*T,y:id=>rowY(indexOf(id)),rowHeight:layout.pitch,labelHeight:BRICK,
         rowEdges:id=>{
           const i=indexOf(id),y=rowY(i),half=Math.max(BRICK,layout.heights[i]||0)/2;
           return Number.isFinite(y)?[y-half,y+half]:null;

@@ -71,7 +71,7 @@ const portable=process.argv[4]==='--portable';
   const placement={format:'ScratchDrom',version:1,project:{name:'Measure',cycles:4,
    lanes:['a','b'].map(id=>({id,name:id,blocks:[{id:id+'1',kind:'signal',value:'1',start:0,len:4,phase:0}]})),
    arrows:[{id:'time',a:{lane:'a',time:1},b:{lane:'a',time:3},style:'measure',lineStyle:'dashed',heads:'both',
-    label:'2 T',startLabel:'START',endLabel:'END'},
+    label:'2 T',labelOffset:{t:.25,y:-.5},startLabel:'START',endLabel:'END'},
    {id:'vertical',a:{lane:'a',time:3},b:{lane:'b',time:3},style:'measure',heads:'both',label:''}]}};
   await fs.writeFile(path.join(cwd,'Measure.json'),JSON.stringify(placement));
   await call(['export','--project','Measure.json','--out','measure.vsdx']);
@@ -89,6 +89,8 @@ const portable=process.argv[4]==='--portable';
   assert.equal(c(shafts[0],'BeginY'),c(shafts[0],'EndY'));
   assert.equal(c(shafts[1],'BeginX'),c(shafts[1],'EndX'));
   assert.equal((measure.match(/NameU="Measure tick"/g)||[]).length,4);
+  const label=measure.match(/NameU="Measure label"[^]*?<\/Shape>/)?.[0];
+  assert.ok(label);assert.match(label,/<Cell N="FillForegnd" V="#ffffff"\/>/);
   assert.match(measure,/<Text>[^<]*<cp IX="0"\/><pp IX="0"\/>START<\/Text>/);
   assert.match(measure,/<Text>[^<]*<cp IX="0"\/><pp IX="0"\/>END<\/Text>/);
   console.log('PASS: packaged FSDB → editable project → SVG, Unicode paths and no overwrite');

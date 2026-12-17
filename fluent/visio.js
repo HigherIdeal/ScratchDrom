@@ -155,7 +155,7 @@ globalThis.ScratchVisio=(()=>{
        const paint=(area,outline)=>{
          const points=pp.flatMap(poly=>crop(poly,clip,!!area)).filter(a=>a.length>=2);
          if(points.length)put(key??grid,{points,fill:area,ink:outline&&(/^#[a-f0-9]{6}$/i.test(border||'')?border:outline),
-           box:bbox(points.flat()),cut,arrow:n.getAttribute('data-visio-arrow'),tick:n.hasAttribute('data-measure-tick'),width:parseFloat(s.strokeWidth)||1,dash:s.strokeDasharray==='none'?0:parseFloat(s.strokeDasharray)<=1.1?3:2});
+           box:bbox(points.flat()),cut,arrow:n.getAttribute('data-visio-arrow'),tick:n.hasAttribute('data-measure-tick'),labelBg:n.hasAttribute('data-measure-label-bg'),width:parseFloat(s.strokeWidth)||1,dash:s.strokeDasharray==='none'?0:parseFloat(s.strokeDasharray)<=1.1?3:2});
        };
        // Clip fills and outlines separately: don't invent strokes on a tile's cut edge.
        if(fill)paint(fill,null);
@@ -266,10 +266,12 @@ globalThis.ScratchVisio=(()=>{
        const extra=items.filter(o=>o.endpoint||o.tick&&o.ink);
        if(!caption&&!extra.length){content+=line(shaft,0,height,name);continue;}
        const box=bbox(items.flatMap(o=>[[o.box[0],o.box[1]],[o.box[2],o.box[3]]]));
-       const [textCells,textSections,text]=nativeText(caption,box,Infinity);
-       content+=shape('Group',name,()=>transform(box,0,height)+cell('SelectMode',1)+(caption?cell('IsTextEditTarget',1):'')+
+       const background=pieces.find(o=>o.labelBg&&o.fill);
+       const [textCells,textSections,text]=nativeText(background?null:caption,box,Infinity);
+       const measureLabel=()=>background&&caption?leaf(background,box[0],box[3],'Measure label',caption):'';
+       content+=shape('Group',name,()=>transform(box,0,height)+cell('SelectMode',1)+(caption&&!background?cell('IsTextEditTarget',1):'')+
          textCells+textSections+text+'<Shapes>'+line(shaft,box[0],box[3],'Arrow shaft')+
-         extra.map(o=>o.endpoint?leaf(o,box[0],box[3],null,o):line(o,box[0],box[3],'Measure tick')).join('')+'</Shapes>');
+         extra.map(o=>o.endpoint?leaf(o,box[0],box[3],null,o):line(o,box[0],box[3],'Measure tick')).join('')+measureLabel()+'</Shapes>');
        continue;
      }
      const isImplicit=name.startsWith('Unknown ')&&typeof key==='symbol';
