@@ -104,17 +104,22 @@ globalThis.ScratchNotes = (() => {
     function drawBreak(time,scope,lane,makeGroup,border,editable=false){
       const x=g.x(time);
       if(!finite(time,x)||time<0||time>(opts.preview?(state.span??state.cycles):Infinity)||!g.rowEdges)return;
-      const rows=scope==='all'?state.lanes.map(l=>l.id):[lane];
-      const edges=rows.map(g.rowEdges).filter(e=>e?.every(Number.isFinite));
-      if(!edges.length)return;
-      const top=Math.min(...edges.map(e=>e[0]))-2,bottom=Math.max(...edges.map(e=>e[1]))+2;
-      // WaveDrom's original gap: one cubic boundary per side, 4px apart.
-      // Stretch the same glyph across the whole stack, including the spaces between rows.
-      const edge=dx=>`M${x-7+dx} ${bottom}C${x-2+dx} ${bottom} ${x-2+dx} ${top} ${x+3+dx} ${top}`;
+      const rows=state.lanes.map(l=>({id:l.id,edges:g.rowEdges(l.id),y:g.y(l.id)})).filter(r=>r.edges?.every(Number.isFinite)&&Number.isFinite(r.y));
+      if(!rows.length)return;
       const group=makeGroup();group.setAttribute('data-gap-scope',scope);
-      node(group,'path',{d:edge(0)+`H${x+7}C${x+2} ${top} ${x+2} ${bottom} ${x-3} ${bottom}Z`,
-        fill:opts.preview?'#fff':'var(--control, #fff)'});
-      node(group,'path',{d:edge(0)+edge(4),fill:'none',stroke:color(border,opts.preview?'#000000':'var(--ink, #263141)'),'stroke-width':1});
+      rows.forEach(({id,edges,y},i)=>{
+        if(scope!=='all'&&id!==lane)return;
+        // Keep the stock profile at its original height when there is room.
+        // Clamp at each shared boundary so neighbors never touch, even at 0 pt.
+        const prev=rows[i-1]?.edges[1],next=rows[i+1]?.edges[0];
+        const top=Math.max(y-12,prev==null?-Infinity:(prev+edges[0])/2+.75);
+        const bottom=Math.min(y+12,next==null?Infinity:(next+edges[1])/2-.75);
+        const edge=dx=>`M${x-7+dx} ${bottom}C${x-2+dx} ${bottom} ${x-2+dx} ${top} ${x+3+dx} ${top}`;
+        const mark=node(group,'g',{'data-gap-row':id});
+        node(mark,'path',{d:edge(0)+`H${x+7}C${x+2} ${top} ${x+2} ${bottom} ${x-3} ${bottom}Z`,
+          fill:opts.preview?'#fff':'var(--control, #fff)'});
+        node(mark,'path',{d:edge(0)+edge(4),fill:'none',stroke:color(border,opts.preview?'#000000':'var(--ink, #263141)'),'stroke-width':1});
+      });
       if(editable){
         const y=g.y(lane);
         node(group,'rect',{x:x-9,y:y-12,width:18,height:24,fill:'transparent','pointer-events':'all'});
