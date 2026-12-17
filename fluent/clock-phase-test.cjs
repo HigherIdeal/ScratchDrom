@@ -20,10 +20,13 @@ const clock=(phase,options)=>({id:'clk',kind:'clock',start:0,phase,len:4,value:'
    const leadingX=[...lane.querySelectorAll('use')].some(n=>n.getAttribute('xlink:href')==='#xxx'&&+n.parentElement.getAttribute('x')<phase*40);
    const leadingCross=lane.querySelector('[data-diff-x-boundary="before"]');
    assert.equal(Boolean(leadingX||leadingCross),explicit);
-   const edge=lane.querySelector('[data-clock-edge],[data-clock-line]');
-   assert.ok(edge);
    const x=phase*40;
-   assert.ok(edge.getAttribute('d').startsWith('M'+x+' '),edge.getAttribute('d'));
+   const first=lane.querySelector('[data-clock-line]')||[...lane.querySelectorAll('path')].find(p=>p.getAttribute('d').startsWith('M'+x+' '));
+   assert.ok(first?.getAttribute('d').startsWith('M'+x+' '),JSON.stringify({phase,style,explicit,paths:[...lane.querySelectorAll('path')].map(p=>p.getAttribute('d'))}));
+   if(explicit&&!style.differential){
+    assert.ok(lane.querySelector('[data-clock-x-boundary="before"]'));
+    assert.equal(lane.querySelector(`[data-clock-edge="${phase}"]`),null);
+   }
    assert.equal(doc.documentElement.getAttribute('data-time-origin'),'0');
    const mount=w.document.createElement('div');
    w.document.body.append(mount);

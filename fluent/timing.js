@@ -19,6 +19,7 @@
   const ratio=b=>Math.min(99,Math.max(1,num(b.duty,50)))/100;
   const firstRatio=b=>b.negative?1-ratio(b):ratio(b);
   const styledClock=b=>b?.kind==='clock'&&(b.clockShape==='slew'||b.differential||b.dash==='t'||b.dash==='both');
+  const clockHalf=b=>b.clockShape==='slew'?Math.min(num(b.slew,DEFAULT_SLEW)/100,Math.min(ratio(b),1-ratio(b))/dial(b)*.9)/2:0;
   const diffMode=b=>b?.kind==='clock'&&b.differential&&['high','low','mesh'].includes(b.diffMode)?b.diffMode:'clock';
   const eyeBus=b=>b?.kind==='bus'&&b.eye===true;
   const signalSlew=b=>b?.kind==='signal'?Math.min(100,Math.max(0,num(b.slew))):0;
@@ -311,7 +312,7 @@
     return line==='c'?BRICK-y:y;
   };
   function drawStyledClock(svg,drawing,b,spans,prior){
-    const doc=svg.ownerDocument,p=1/dial(b),mode=diffMode(b);
+    const doc=svg.ownerDocument,mode=diffMode(b);
     const first=spans[0],last=spans.at(-1);
     const priorPair=prior?.b?.differential&&prior.b!==b&&diffMode(prior.b)!=='mesh'&&Math.abs(prior.stop-first.start)<EPS;
     if(mode!=='clock'){
@@ -324,7 +325,7 @@
         }
         drawing.append(el(doc,'path',{d,class:'s1','data-diff-mode':mode}));
       }else for(const line of ['t','c']){
-        const y=flatY(mode,line),before=priorPair?traceY(prior,line):y;
+        const y=flatY(mode,line),before=priorPair||(line==='t'&&/^[01]$/.test(prior?.value))?traceY(prior,line):y;
         const run=before!==y&&b.clockShape==='slew'?Math.min((z-a)*.45,num(b.slew,DEFAULT_SLEW)*T/100):0;
         const dash=b.dash??'c';
         drawing.append(el(doc,'path',{d:`M${a} ${before}L${a+run} ${y}H${z}`,class:'s1','data-clock-line':line,'data-diff-mode':mode,
@@ -333,12 +334,14 @@
       return;
     }
     // Slew uses reference T. Keep a 10% plateau if it cannot fit in a narrow pulse.
-    const half=b.clockShape==='slew'?Math.min(num(b.slew,DEFAULT_SLEW)/100,p*Math.min(ratio(b),1-ratio(b))*.9)/2:0;
+    const half=clockHalf(b);
     const y=s=>s.value==='1'?0:BRICK;
-    const fromUnknown=b.differential&&prior?.value==='x';
-    const points=[[first.start,half&&!fromUnknown&&!priorPair?BRICK/2:y(first)]];
+    const fromUnknown=prior?.value==='x';
+    const fromLevel=/^[01]$/.test(prior?.value);
+    const startsAtMid=half&&!fromUnknown&&!fromLevel&&!priorPair;
+    const points=[[first.start,startsAtMid?BRICK/2:y(first)]];
     const slopes=new Map();
-    if(half&&!fromUnknown&&!priorPair){
+    if(startsAtMid){
       const next=[Math.min(first.start+half,first.stop),y(first)];points.push(next);slopes.set(first,[points[0],next]);
     }
     for(let i=1;i<spans.length;i++){
@@ -348,18 +351,22 @@
     points.push([last.stop,y(last)]);
     for(const line of b.differential?['t','c']:['t']){
       const mapped=points.map(([x,v])=>[x,line==='c'?BRICK-v:v]);
-      if(priorPair){
+      if(priorPair||(line==='t'&&fromLevel)){
         const before=traceY(prior,line), [x,y]=mapped[0];
-        if(before!==y)mapped.splice(0,1,[x,before],[Math.min(x+half,first.stop),y]);
+        if(before!==y){
+          const slope=[[x,before],[Math.min(x+half,first.stop),y]];
+          mapped.splice(0,1,...slope);
+          if(line==='t')slopes.set(first,slope);
+        }
       }
       const d=mapped.map(([x,v],i)=>(i?'L':'M')+Number((x*T).toFixed(6))+' '+v).join(' ');
       const dash=b.dash??(b.differential?'c':'none'),dashed=dash===line||dash==='both';
       drawing.append(el(doc,'path',{d,class:'s1','data-clock-line':line,
         'data-clock-shape':half?'slew':'square',...(dashed?{style:'stroke-dasharray:4 3'}:{})}));
     }
-    for(const s of spans)if(s.edge){
+    for(const s of spans)if(s.edge&&(s!==first||(!fromUnknown&&(!fromLevel||traceY(prior,'t')!==y(first))))){
       if(b.differential&&half){
-        const slope=slopes.get(s)||(s===first&&priorPair&&traceY(prior,'t')!==y(first)?[[first.start,traceY(prior,'t')],[Math.min(first.start+half,first.stop),y(first)]]:null);if(!slope)continue;
+        const slope=slopes.get(s);if(!slope)continue;
         const [[x0,y0],[x1,y1]]=slope,dx=(x1-x0)*T,dy=y1-y0,len=Math.hypot(dx,dy);
         if(len<EPS)continue;
         const ux=dx/len,uy=dy/len,tip=[x0*T+dx*.72,y0+dy*.72],length=Math.min(6,len*.55),cx=tip[0]-ux*length,cy=tip[1]-uy*length;
@@ -431,16 +438,23 @@
       }
       let offset=0;
       let tail=0;
-      const xAfter=s.value==='x'&&previous?.clock&&previous.b.differential;
+      const xAfter=s.value==='x'&&previous?.clock;
       const next=spans[i+1];
-      const xBefore=s.value==='x'&&!next?.blank&&next?.clock&&next.b.differential;
+      const xBefore=s.value==='x'&&next?.clock;
       // Put the 6px X caps inside the unknown interval so CK_t/CK_c retain
       // their original edge times. Share the width if X is between two pairs.
       const xCap=Math.min(6,w/(xAfter&&xBefore?2:1));
-      const cross=(left,side)=>group.append(el(doc,'path',{
-        d:`M${left} 0L${left+xCap} ${BRICK}M${left} ${BRICK}L${left+xCap} 0`,
-        class:'s1','data-diff-x-boundary':side
-      }));
+      const cross=(left,after)=>{
+        const clock=after?previous:next;
+        const mode=diffMode(clock.b),pair=clock.b.differential;
+        const y=mode==='mesh'?[BRICK,0]:pair?
+          [traceY(clock,'t'),traceY(clock,'c')].sort((a,b)=>b-a):[traceY(clock,'t'),traceY(clock,'t')];
+        const a=after?[y[1],y[0]]:[0,BRICK],z=after?[BRICK,0]:y;
+        group.append(el(doc,'path',{
+          d:`M${left} ${a[0]}L${left+xCap} ${z[0]}M${left} ${a[1]}L${left+xCap} ${z[1]}`,
+          class:'s1',[pair?'data-diff-x-boundary':'data-clock-x-boundary']:after?'after':'before'
+        }));
+      };
       const busJoin=(mid,rail,value=s.value)=>group.append(el(doc,'path',{
         d:(value==='z'?[10]:value==='1'?[0]:value==='0'?[20]:[0,20]).map(y=>`M${mid} 10L${rail} ${y}`).join(''),
         class:'s1'
@@ -470,17 +484,23 @@
       }
       if(entering||(!s.clock&&eyeBus(previous?.b))){
         if(!instantZ(s.b)){offset=(tag?visioCap:eyeJoinCap)(w);busJoin(x,x+offset);}
-      }else if(s.clock&&(prior!==s.value||s.edge)){
-        const yy=s.value==='1'?0:BRICK;
-        group.append(el(doc,'path',{d:`M${x} ${BRICK-yy}V${yy}`,class:'s1',
+      }else if(s.clock){
+        const yy=traceY(s,'t'),before=/^[01]$/.test(prior)?traceY(previous,'t'):BRICK-yy;
+        if(prior!=='x'&&before!==yy)group.append(el(doc,'path',{d:`M${x} ${before}V${yy}`,class:'s1',
           'data-clock-edge':s.start,'data-polarity':s.value==='1'?'rise':'fall'}));
-        if(s.edge){
+        if(s.edge&&prior!=='x'&&before!==yy){
           const marker=svg.querySelector(s.value==='1'?'#Pclk path':'#Nclk path')?.cloneNode();
           if(marker){marker.setAttribute('transform',`translate(${x} 0)`);group.append(marker);}
         }
       }else if(xAfter){
-        cross(x,'after');
+        cross(x,true);
         offset=xCap;
+      }else if(s.b?.kind==='signal'&&previous?.clock&&/^[01]$/.test(prior)){
+        const before=traceY(previous,'t'),y=traceY(s,'t');
+        if(before!==y){
+          offset=Math.min((signalSlew(s.b)/100||clockHalf(previous.b))*T,w-tail);
+          group.append(el(doc,'path',{d:`M${x} ${before}L${x+offset} ${y}`,class:'s1','data-clock-level-join':''}));
+        }
       }else if(prior&&prior!=='|'&&(prior!==s.value||(isBus(s.value)&&s.b!==previous?.b))){
         const slew=/^[01]$/.test(prior)&&/^[01]$/.test(s.value)?signalSlew(s.b):0;
         if(slew){
@@ -504,7 +524,7 @@
         }
       }
       level(group,s.value,x+offset,w-offset-tail-(xBefore?xCap:0),s.b);
-      if(xBefore)cross(x+w-xCap,'before');
+      if(xBefore)cross(x+w-xCap,false);
       previous=s;
     }
     for(const [b,{pieces,prior}] of styled)drawStyledClock(svg,paint(b),b,pieces,prior);
@@ -627,7 +647,13 @@
     const doc=mount.ownerDocument;
     const count=Math.max(1,Math.min(512,Math.ceil(num(state.cycles,12))));
     const lanes=state.lanes?.length?state.lanes:[{id:'blank',name:' ',blocks:[]}];
-    const flags=lanes.map(l=>!visio&&justStock(l.blocks.filter(b=>!outer(b)))&&!l.blocks.some(b=>!outer(b)&&(customBus(b)||borderPaint(b))));
+    const flags=lanes.map(l=>{
+      const blocks=l.blocks.filter(b=>!outer(b));
+      // Keep stock WaveJSON glyphs for unedited imports; use shared boundary geometry for native mixed clocks.
+      const nativeClock=blocks.some(b=>b.kind==='clock'&&b.waveContinue===undefined);
+      return !visio&&justStock(blocks)&&!blocks.some(b=>customBus(b)||borderPaint(b))&&
+        !(nativeClock&&blocks.some(b=>b.kind==='signal'||b.kind==='special'&&blockValue(b)==='x'));
+    });
     const target=doc.createElement('div');
     const prefix=visio?'ScratchDrom_Visio_':'ScratchDrom_WaveDrom_';
     target.id=prefix+'0';
