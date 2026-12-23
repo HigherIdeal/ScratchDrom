@@ -64,7 +64,10 @@ const portable=process.argv[4]==='--portable';
    assert.ok(shape);assert.match(shape,/<Text>.*(?:AA|BB)<\/Text>/);
    assert.match(shape,/<Cell N="X" V="0\.03125" F="Width\*0\.0375"\/>/);
    assert.match(shape,/<Cell N="Y" V="0\.208333" F="Height\*1"\/>/);
-   assert.match(shape,/<Cell N="TxtPinX" V="0\.416667" F="Width\*0\.5"\/>/);
+   const textPin=shape.match(/<Cell N="TxtPinX" V="([^"]+)" F="Width\*([^"]+)"\/>/);
+   assert.ok(textPin);
+   assert.ok(Math.abs(Number(textPin[1])-0.416667)<1e-6);
+   assert.ok(Math.abs(Number(textPin[2])-0.5)<1e-6);
   }
   await call(['export','--project','WaveDrom.json','--out','wave.vsdx']);
   const waveVisio=await fs.readFile(path.join(cwd,'wave.vsdx'));
