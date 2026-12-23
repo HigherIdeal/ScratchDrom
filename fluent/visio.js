@@ -16,6 +16,8 @@ globalThis.ScratchVisio=(()=>{
    return [l,t,Math.max(l+.1,r),Math.max(t+.1,b)];
  };
  const V=px=>f(px/96);
+ // Native Visio resize updates Width/Height, not fixed Geometry coordinates.
+ const proportional=(name,px,total,dimension)=>cell(name,V(px),'',px&&total?dimension+'*'+Number((px/total).toFixed(12)):'');
  function paths(d){
    // Supported commands are those emitted by ScratchDrom and its bundled default skin.
    const a=d.match(/[A-Za-z]|[+-]?(?:\d*\.\d+|\d+\.?\d*)(?:e[+-]?\d+)?/gi)||[];
@@ -203,28 +205,33 @@ globalThis.ScratchVisio=(()=>{
  function page(svg,state){
    const {out,models}=extract(svg,state),height=+svg.getAttribute('height');
    let next=0;
-   const transform=([x,y,r,b],l,h)=>cell('PinX',V((x+r)/2-l))+cell('PinY',V(h-(y+b)/2))+cell('Width',V(r-x))+cell('Height',V(b-y))+
-     cell('LocPinX',V((r-x)/2))+cell('LocPinY',V((b-y)/2))+cell('Angle',0);
+   const transform=([x,y,r,b],l,h,parent=null)=>{
+     const w=r-x,ht=b-y,px=(x+r)/2-l,py=h-(y+b)/2;
+     const dim=(name,v,axis)=>parent?proportional(name,v,parent[axis],parent.ref+(axis==='w'?'Width':'Height')):cell(name,V(v));
+     return dim('PinX',px,'w')+dim('PinY',py,'h')+dim('Width',w,'w')+dim('Height',ht,'h')+
+       proportional('LocPinX',w/2,w,'Width')+proportional('LocPinY',ht/2,ht,'Height')+cell('Angle',0);
+   };
+   const parentDimensions=box=>({ref:'Sheet.'+next+'!',w:box[2]-box[0],h:box[3]-box[1]});
    const shape=(type,name,body)=>'<Shape ID="'+(++next)+'" NameU="'+xml(name)+'" Type="'+type+'"'+baseStyle+'>'+body()+'</Shape>';
    const blockData=model=>model?'<Section N="Property">'+prop('BlockId',model.id)+prop('BlockType',model.kind)+'</Section>':'';
    function nativeText(caption,box,inset=0){
      if(!caption)return ['','',''];
      const [x,y,r,b]=caption.box,w=Math.max(r-x,box[2]-box[0]-inset),h=b-y;
      const cells=['LeftMargin','RightMargin','TopMargin','BottomMargin'].map(k=>cell(k,0)).join('')+
-       cell('VerticalAlign',1)+cell('TxtWidth',V(w))+cell('TxtHeight',V(h))+
-       cell('TxtPinX',V((x+r)/2-box[0]))+cell('TxtPinY',V(box[3]-(y+b)/2))+
-       cell('TxtLocPinX',V(w/2))+cell('TxtLocPinY',V(h/2));
+       cell('VerticalAlign',1)+proportional('TxtWidth',w,box[2]-box[0],'Width')+proportional('TxtHeight',h,box[3]-box[1],'Height')+
+       proportional('TxtPinX',(x+r)/2-box[0],box[2]-box[0],'Width')+proportional('TxtPinY',box[3]-(y+b)/2,box[3]-box[1],'Height')+
+       proportional('TxtLocPinX',w/2,w,'TxtWidth')+proportional('TxtLocPinY',h/2,h,'TxtHeight');
      const sections='<Section N="Character"><Row IX="0">'+cell('Font',0)+cell('Size',V(caption.font),'PT')+cell('Color',caption.ink)+cell('Style',caption.bold?1:0)+'</Row></Section>'+
        '<Section N="Paragraph"><Row IX="0">'+cell('HorzAlign',1)+'</Row></Section>';
      return [cells,sections,'<Text><cp IX="0"/><pp IX="0"/>'+xml(caption.text).replace(/\r\n?|\n/g,'&#10;')+'</Text>'];
    }
-   function leaf(o,l,h,name=null,caption=null,model=null){
+   function leaf(o,l,h,name=null,caption=null,model=null,parent=null){
      const box=o.box,[x,y,r,b]=box;
      const fills=o.fills??(o.fill&&o.points||[]),strokes=o.strokes??(o.ink&&o.points||[]);
      const inset=model?.kind==='bus'?12:model?.kind==='text'?4:Infinity;
      const [textCells,textSections,text]=nativeText(caption,box,inset);
      return shape('Shape',name??((caption?'Label.':'Path.')+(next+1)),()=>{
-       let s=transform(box,l,h)+cell('LinePattern',strokes.length?(o.dash||1):0)+
+       let s=transform(box,l,h,parent)+cell('LinePattern',strokes.length?(o.dash||1):0)+
          (strokes.length?cell('LineColor',o.ink)+cell('LineWeight',V(o.width),'PT'):'')+
          cell('FillPattern',fills.length?1:0)+(fills.length?cell('FillForegnd',o.fill):'')+textCells;
        let section=0;
@@ -232,16 +239,16 @@ globalThis.ScratchVisio=(()=>{
          if(!items.length)return '';
          let g='<Section N="Geometry" IX="'+section+++'">'+cell('NoFill',filled?0:1)+cell('NoLine',filled?1:0);
          let k=0;
-         for(const line of items)for(const [i,[px,py]] of line.entries())g+='<Row IX="'+(++k)+'" T="'+(i?'LineTo':'MoveTo')+'">'+cell('X',V(px-x))+cell('Y',V(b-py))+'</Row>';
+         for(const line of items)for(const [i,[px,py]] of line.entries())g+='<Row IX="'+(++k)+'" T="'+(i?'LineTo':'MoveTo')+'">'+proportional('X',px-x,r-x,'Width')+proportional('Y',b-py,b-y,'Height')+'</Row>';
          return g+'</Section>';
        };
        return s+geometry(fills,true)+geometry(strokes,false)+textSections+blockData(model)+text;
      });
    }
-   function line(o,l,h,name){
+   function line(o,l,h,name,parent=null){
      const path=o.points[0], [x,y]=path[0], [r,b]=path.at(-1);
      const dx=r-x,dy=y-b,len=Math.hypot(dx,dy);
-     if(len<1e-7)return leaf(o,l,h,name);
+     if(len<1e-7)return leaf(o,l,h,name,null,null,parent);
      const c=dx/len,s=dy/len,visio=(n,v,formula)=>cell(n,V(v),'',formula);
      const geom=path.map(([px,py],i)=>{
        const k=((px-x)*c+(y-py)*s)/len, j=(-(px-x)*s+(y-py)*c)/len;
@@ -249,7 +256,8 @@ globalThis.ScratchVisio=(()=>{
        const fy=i>0&&i<path.length-1&&Math.abs(j)>1e-9?'Width*'+Number(j.toFixed(9)):'';
        return '<Row IX="'+(i+1)+'" T="'+(i?'LineTo':'MoveTo')+'">'+visio('X',i===path.length-1?len:k*len,fx)+visio('Y',fy?j*len:0,fy)+'</Row>';
      }).join('');
-     return shape('Shape',name,()=>visio('BeginX',x-l)+visio('BeginY',h-y)+visio('EndX',r-l)+visio('EndY',h-b)+
+     const endpoint=(n,v,axis)=>parent?proportional(n,v,parent[axis],parent.ref+(axis==='w'?'Width':'Height')):visio(n,v);
+     return shape('Shape',name,()=>endpoint('BeginX',x-l,'w')+endpoint('BeginY',h-y,'h')+endpoint('EndX',r-l,'w')+endpoint('EndY',h-b,'h')+
        visio('PinX',x-l,'BeginX')+visio('PinY',h-y,'BeginY')+visio('Width',len,'SQRT((EndX-BeginX)^2+(EndY-BeginY)^2)')+
        cell('Height',0)+cell('LocPinX',0)+cell('LocPinY',0)+cell('Angle',f(Math.atan2(dy,dx)),'RAD','ATAN2(EndY-BeginY,EndX-BeginX)')+
        cell('LinePattern',o.dash||1)+cell('LineColor',o.ink)+cell('LineWeight',V(o.width),'PT')+cell('FillPattern',0)+
@@ -268,10 +276,13 @@ globalThis.ScratchVisio=(()=>{
        const box=bbox(items.flatMap(o=>[[o.box[0],o.box[1]],[o.box[2],o.box[3]]]));
        const background=pieces.find(o=>o.labelBg&&o.fill);
        const [textCells,textSections,text]=nativeText(background?null:caption,box,Infinity);
-       const measureLabel=()=>background&&caption?leaf(background,box[0],box[3],'Measure label',caption):'';
-       content+=shape('Group',name,()=>transform(box,0,height)+cell('SelectMode',1)+(caption&&!background?cell('IsTextEditTarget',1):'')+
-         textCells+textSections+text+'<Shapes>'+line(shaft,box[0],box[3],'Arrow shaft')+
-         extra.map(o=>o.endpoint?leaf(o,box[0],box[3],null,o):line(o,box[0],box[3],'Measure tick')).join('')+measureLabel()+'</Shapes>');
+       content+=shape('Group',name,()=>{
+         const parent=parentDimensions(box);
+         return transform(box,0,height)+cell('SelectMode',1)+(caption&&!background?cell('IsTextEditTarget',1):'')+
+           textCells+textSections+text+'<Shapes>'+line(shaft,box[0],box[3],'Arrow shaft',parent)+
+           extra.map(o=>o.endpoint?leaf(o,box[0],box[3],null,o,null,parent):line(o,box[0],box[3],'Measure tick',parent)).join('')+
+           (background&&caption?leaf(background,box[0],box[3],'Measure label',caption,null,parent):'')+'</Shapes>';
+       });
        continue;
      }
      const isImplicit=name.startsWith('Unknown ')&&typeof key==='symbol';
@@ -283,9 +294,12 @@ globalThis.ScratchVisio=(()=>{
      if(typeof key==='symbol'&&items.length===1){content+=leaf(items[0],0,height);continue;}
      const box=bbox(items.flatMap(o=>[[o.box[0],o.box[1]],[o.box[2],o.box[3]]]));
      const [textCells,textSections,text]=nativeText(caption,box,Infinity);
-     content+=shape('Group',name,()=>transform(box,0,height)+cell('SelectMode',1)+(caption?cell('IsTextEditTarget',1):'')+
-       textCells+textSections+blockData(model)+text+
-       '<Shapes>'+geometry.map(o=>leaf(o,box[0],box[3])).join('')+'</Shapes>');
+     content+=shape('Group',name,()=>{
+       const parent=parentDimensions(box);
+       return transform(box,0,height)+cell('SelectMode',1)+(caption?cell('IsTextEditTarget',1):'')+
+         textCells+textSections+blockData(model)+text+
+         '<Shapes>'+geometry.map(o=>leaf(o,box[0],box[3],null,null,null,parent)).join('')+'</Shapes>';
+     });
    }
    return '<PageContents'+documentAttrs+'><Shapes>'+content+'</Shapes></PageContents>';
  }

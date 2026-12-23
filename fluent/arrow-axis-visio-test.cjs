@@ -102,6 +102,12 @@ function draw(style,{x,y,alt=false,free=false}){
   assert.equal(cell(shaft,'EndArrowSize').getAttribute('V'),'0');
   assert.equal(cell(shaft,'FillPattern').getAttribute('V'),'0');
   assert.ok(cell(shaft,'BeginX')&&cell(shaft,'EndY'));
+  // The native 1-D endpoints must follow the containing group when resized.
+  const parent='Sheet.'+group.getAttribute('ID')+'!';
+  for(const key of ['BeginX','BeginY','EndX','EndY']){
+   const c=cell(shaft,key);
+   if(+c.getAttribute('V'))assert.ok(c.getAttribute('F')?.startsWith(parent+(key.endsWith('X')?'Width':'Height')+'*'));
+  }
   assert.deepEqual([...group.querySelectorAll('Text')].map(n=>n.textContent).sort(),['Caption','E','S']);
   if(style==='measure')assert.equal(cell(group.querySelector('[NameU="Measure label"]'),'FillForegnd').getAttribute('V'),'#ffffff');
   assert.equal(group.querySelectorAll('[NameU="Measure tick"]').length,style==='measure'?2:0);
@@ -110,5 +116,49 @@ function draw(style,{x,y,alt=false,free=false}){
    assert.equal(cell(tick,'EndArrow').getAttribute('V'),'0');
   }
  }
+ // Real exporter path: a leaf bus with its own caption and a multi-paint
+ // clock group. Test the ShapeSheet equations at 2x width and 3x height.
+ const fixture=d.createElementNS(ns,'svg');
+ fixture.setAttribute('width',400);fixture.setAttribute('height',400);
+ fixture.innerHTML='<g data-item="bus"><rect x="20" y="20" width="80" height="20" fill="#ffffb4" stroke="#000000"/><text x="60" y="30" fill="#000000">BUS</text></g>'+
+ '<g data-item="clk"><path d="M20 80V60H60V80H100" stroke="#000000" fill="none"/><path d="M20 60V80H60V60H100" stroke="#000000" stroke-dasharray="2" fill="none"/></g>';
+ const fixtureState={lanes:[{blocks:[{id:'bus',kind:'bus',color:3},{id:'clk',kind:'clock'}]}],arrows:[]};
+ const output=Buffer.from(w.ScratchVisio.export(fixture,fixtureState)).toString('utf8').match(/<PageContents[\s\S]+?<\/PageContents>/)[0];
+ const doc=new w.DOMParser().parseFromString(output,'application/xml');
+ const bus=doc.querySelector('[NameU="bus bus"]'),clock=doc.querySelector('[NameU="clock clk"]');
+ assert.equal(bus.getAttribute('Type'),'Shape');assert.equal(clock.getAttribute('Type'),'Group');
+ const val=(shape,name)=>+cell(shape,name).getAttribute('V');
+ const scaled=(c,base,factor)=>{
+  const formula=c.getAttribute('F'),value=+c.getAttribute('V');
+  if(!value)return;
+  assert.ok(formula, c.outerHTML);
+  const [ref,k]=formula.split('*');
+  assert.ok(ref,formula);
+  assert.ok(Math.abs(base*Number(k)-value)<0.00001,formula);
+  assert.ok(Math.abs(base*factor*Number(k)-value*factor)<0.00003,formula);
+ };
+ for(const parent of [bus,clock]){
+  for(const axis of ['X','Y']){
+   const dim=axis==='X'?'Width':'Height',factor=axis==='X'?2:3;
+   scaled(cell(parent,'LocPin'+axis),val(parent,dim),factor);
+   for(const child of [parent,...parent.querySelectorAll('Shape')]){
+    if(child!==parent){
+     for(const key of ['Pin'+axis,dim]){
+      const c=cell(child,key);if(+c.getAttribute('V'))assert.ok(c.getAttribute('F').startsWith('Sheet.'+parent.getAttribute('ID')+'!'+dim+'*'));
+      scaled(c,val(parent,dim),factor);
+     }
+    }
+    for(const c of child.querySelectorAll(':scope > Section[N="Geometry"] > Row > Cell[N="'+axis+'"]')){
+     if(+c.getAttribute('V'))assert.ok(c.getAttribute('F').startsWith(dim+'*'));
+     scaled(c,val(child,dim),factor);
+    }
+   }
+   if(parent===bus){
+    scaled(cell(bus,'TxtPin'+axis),val(bus,dim),factor);
+    scaled(cell(bus,'Txt'+dim),val(bus,dim),factor);
+   }
+  }
+ }
+ console.log('PASS: native bus and grouped clock resize coordinates, pins and caption proportions.');
  console.log('PASS: label drag/reopen, tip resize/relink/undo, pointer axis snap and Alt/free bypass; nine styles × four native end choices, editable labels, and solid measure ticks.');
 }finally{w.close();}})().catch(e=>{console.error(e);process.exitCode=1;});

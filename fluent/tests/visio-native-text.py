@@ -36,7 +36,7 @@ with sync_playwright() as playwright:
         drawing = ET.fromstring(archive.read("visio/pages/page1.xml"))
     ns = {"v":"http://schemas.microsoft.com/office/visio/2012/main"}
     shapes = {s.get("NameU"):s for s in drawing.findall("v:Shapes/v:Shape",ns)}
-    for name in [b["kind"]+" "+b["id"] for l in project["lanes"] for b in l["blocks"] if b["kind"] in {"bus","text"}] + ["Arrow "+a["id"] for a in project["arrows"]] + ["Signal group Reference clocks"]:
+    for name in [b["kind"]+" "+b["id"] for l in project["lanes"] for b in l["blocks"] if b["kind"] in {"bus","text"}] + ["Signal group Reference clocks"]:
         shape=shapes[name]
         assert shape.get("Type") == "Shape", name
         assert shape.find("v:Text",ns) is not None, name
@@ -47,5 +47,34 @@ with sync_playwright() as playwright:
     assert not "".join(shapes["bus empty-bus"].find("v:Text",ns).itertext())
     assert not any(shape.get("NameU","").startswith("Label.") for shape in drawing.findall(".//v:Shapes/v:Shape/v:Shapes/v:Shape",ns))
     assert shapes["clock diff"].get("Type") == "Group"
+    for arrow in project["arrows"]:
+        group = shapes["Arrow "+arrow["id"]]
+        assert group.get("Type") == "Group"
+        assert group.find('v:Shapes/v:Shape[@NameU="Arrow shaft"]',ns) is not None
+    # Geometry and native text are resize-relative; child placements and sizes
+    # refer to their parent, not the original fixed bounding box.
+    import re
+    all_shapes = {s.get("ID"):s for s in drawing.findall(".//v:Shape",ns)}
+    def cell(shape, name):
+        return shape.find(f'v:Cell[@N="{name}"]',ns)
+    def value(shape, name):
+        return float(cell(shape,name).get("V"))
+    formulas = 0
+    for shape in all_shapes.values():
+        for c in shape.findall("v:Cell",ns)+shape.findall('v:Section[@N="Geometry"]/v:Row/v:Cell',ns):
+            m = re.fullmatch(r"(?:Sheet\.(\d+)!)?(Width|Height|TxtWidth|TxtHeight)\*(-?\d+(?:\.\d+)?(?:e-?\d+)?)",c.get("F",""))
+            if m:
+                ref=all_shapes[m[1]] if m[1] else shape
+                assert abs(value(ref,m[2])*float(m[3])-float(c.get("V")))<0.00002,c.attrib
+                formulas += 1
+    assert formulas > 1000, formulas
+    for name in ["bus p0", "bus p1", "bus p2"]:
+        shape=shapes[name]
+        assert cell(shape,"TxtPinX").get("F").startswith("Width*")
+        for c in shape.findall('v:Section[@N="Geometry"]/v:Row/v:Cell',ns):
+            if float(c.get("V")):
+                assert c.get("F").startswith("Width*" if c.get("N")=="X" else "Height*"),c.attrib
+    for child in shapes["clock diff"].findall("v:Shapes/v:Shape",ns):
+        assert cell(child,"Width").get("F").startswith("Sheet."+shapes["clock diff"].get("ID")+"!Width*")
     browser.close()
 print("PASS Visio native shape text, no overlay labels, shared UI/CLI exporter.")

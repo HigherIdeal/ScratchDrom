@@ -4,13 +4,13 @@ ScratchDrom은 타이밍도를 블록으로 편집하고, 이미지나 Visio로 
 
 ## 설치와 실행
 
-- **Windows x64 포터블:** `ScratchDrom-3.5.5-Windows-x64.exe`를 실행합니다. 압축 해제나 별도 변환기 설치는 필요 없습니다.
-- **Windows x64 설치판:** `ScratchDrom-Setup-3.5.5-Windows-x64.exe`로 설치한 뒤 시작 메뉴에서 엽니다. 두 EXE 모두 미서명입니다. 사내 정책으로 차단되면 정책을 우회하지 말고 관리자에게 문의하세요.
-- **Linux x64, RHEL 8 계열:** `ScratchDrom-3.5.5-RHEL8-x64.zip`을 풀고 그 폴더에서 `./scratchdrom`을 실행합니다. 헤드리스 CLI에서 이미지 렌더링을 하려면 Xvfb와 xauth가 필요합니다.
+- **Windows x64 포터블:** `ScratchDrom-3.5.11-Windows-x64.exe`를 실행합니다. 압축 해제나 별도 변환기 설치는 필요 없습니다.
+- **Windows x64 설치판:** `ScratchDrom-Setup-3.5.11-Windows-x64.exe`로 설치한 뒤 시작 메뉴에서 엽니다. 두 EXE 모두 미서명입니다. 사내 정책으로 차단되면 정책을 우회하지 말고 관리자에게 문의하세요.
+- **Linux x64, RHEL 8 계열:** `ScratchDrom-3.5.11-RHEL8-x64.zip`을 풀고 그 폴더에서 `./scratchdrom`을 실행합니다. 헤드리스 CLI에서 이미지 렌더링을 하려면 Xvfb와 xauth가 필요합니다.
 
 ```sh
-unzip ScratchDrom-3.5.5-RHEL8-x64.zip
-cd ScratchDrom-3.5.5-RHEL8-x64
+unzip ScratchDrom-3.5.11-RHEL8-x64.zip
+cd ScratchDrom-3.5.11-RHEL8-x64
 ./scratchdrom
 ```
 
@@ -51,7 +51,7 @@ Linux:
 Windows 포터블 PowerShell, EXE와 FSDB를 같은 폴더에 둔 경우:
 
 ```powershell
-Start-Process -Wait -NoNewWindow .\ScratchDrom-3.5.5-Windows-x64.exe -ArgumentList '--cli fsdb-import --fsdb capture.fsdb --start 200ns --clock 2ns --cycles 16 --signals top.ck,top.dq --out window.json --result result.json'
+Start-Process -Wait -NoNewWindow .\ScratchDrom-3.5.11-Windows-x64.exe -ArgumentList '--cli fsdb-import --fsdb capture.fsdb --start 200ns --clock 2ns --cycles 16 --signals top.ck,top.dq --out window.json --result result.json'
 ```
 
 - `--start`는 원본 덤프의 절대 시작 시각입니다.
@@ -63,7 +63,7 @@ Start-Process -Wait -NoNewWindow .\ScratchDrom-3.5.5-Windows-x64.exe -ArgumentLi
 
 ## 내보내기와 자동화
 
-GUI 내보내기는 PNG, SVG, Visio VSDX 및 WaveJSON을 지원합니다. 편집을 계속하려면 프로젝트 JSON도 따로 저장하세요.
+GUI 내보내기는 PNG, SVG, Visio VSDX 및 WaveJSON을 지원합니다. Visio에서는 도형의 크기를 변경하면 내부 파형, 그룹 내 도형 및 텍스트 위치도 함께 조정됩니다. 글자 크기는 Visio의 일반 텍스트 편집으로 별도로 변경할 수 있습니다. 편집을 계속하려면 프로젝트 JSON도 따로 저장하세요.
 
 ```sh
 ./scratchdrom-cli --help
