@@ -62,7 +62,9 @@ const portable=process.argv[4]==='--portable';
   for(const id of ['a','b']){
    const shape=native.match(new RegExp('NameU="bus '+id+'"[\\s\\S]*?</Shape>'))?.[0];
    assert.ok(shape);assert.match(shape,/<Text>.*(?:AA|BB)<\/Text>/);
-   assert.match(shape,/<Cell N="X" V="0\.03125"\/>/);
+   assert.match(shape,/<Cell N="X" V="0\.03125" F="Width\*0\.0375"\/>/);
+   assert.match(shape,/<Cell N="Y" V="0\.208333" F="Height\*1"\/>/);
+   assert.match(shape,/<Cell N="TxtPinX" V="0\.416667" F="Width\*0\.5"\/>/);
   }
   await call(['export','--project','WaveDrom.json','--out','wave.vsdx']);
   const waveVisio=await fs.readFile(path.join(cwd,'wave.vsdx'));

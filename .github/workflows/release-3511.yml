@@ -1,4 +1,5 @@
 name: Build, verify and release ScratchDrom 3.5.11
+# Packaged smoke test verifies resize formulas as well as cached geometry.
 
 on:
   push:
